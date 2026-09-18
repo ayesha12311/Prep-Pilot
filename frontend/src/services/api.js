@@ -62,5 +62,11 @@ export const api = {
     const res = await fetch(`${API_BASE_URL}/dashboard/${sessionId}`);
     if (!res.ok) throw new Error((await res.json()).detail || 'Dashboard fetch failed');
     return res.json();
+  },
+
+  async getProfile(sessionId = 1) {
+    const res = await fetch(`${API_BASE_URL}/profile/${sessionId}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Profile fetch failed');
+    return res.json();
   }
 };
