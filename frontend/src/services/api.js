@@ -30,11 +30,26 @@ export const api = {
     return res.json();
   },
 
+  /** Check whether profile has resume + JD before triggering analysis */
+  async getResumeStatus(sessionId = 1) {
+    const res = await fetch(`${API_BASE_URL}/resume/status/${sessionId}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Status check failed');
+    return res.json();
+  },
+
+  /** Run the full resume analysis pipeline */
   async analyzeResume(sessionId = 1) {
     const res = await fetch(`${API_BASE_URL}/resume/analyze/${sessionId}`, {
       method: 'POST'
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Resume analysis failed');
+    return res.json();
+  },
+
+  /** Retrieve a previously generated analysis report */
+  async getResumeReport(sessionId = 1) {
+    const res = await fetch(`${API_BASE_URL}/resume/report/${sessionId}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Report retrieval failed');
     return res.json();
   },
 

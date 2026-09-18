@@ -10,14 +10,23 @@ from app.schemas.dashboard import OverallReadinessResponse
 from app.schemas.resume import ResumeReportResponse
 from app.schemas.aptitude import AptitudeResultResponse
 from app.schemas.interview import InterviewReportResponse
+from app.api.v1.resume import is_report_valid_for_profile
 
 router = APIRouter(prefix="/dashboard", tags=["Unified Dashboard"])
 
 @router.get("/{session_id}", response_model=OverallReadinessResponse)
 def get_dashboard(session_id: int, db: Session = Depends(get_db)):
     profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == session_id).first()
+    has_resume = bool(profile and profile.resume_text and profile.resume_text.strip())
     
-    resume_db = db.query(ResumeReport).filter(ResumeReport.session_id == session_id).first()
+    resume_db = None
+    if has_resume:
+        existing_report = db.query(ResumeReport).filter(ResumeReport.session_id == session_id).first()
+        if existing_report and is_report_valid_for_profile(existing_report, profile):
+            resume_db = existing_report
+        elif existing_report:
+            db.delete(existing_report)
+            db.commit()
     aptitude_db = db.query(AptitudeResult).filter(AptitudeResult.session_id == session_id).order_by(AptitudeResult.completed_at.desc()).first()
     interview_db = db.query(InterviewReport).filter(InterviewReport.session_id == session_id).order_by(InterviewReport.completed_at.desc()).first()
 

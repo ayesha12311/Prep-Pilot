@@ -1,265 +1,504 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import {
+  ChevronRight,
+  ChevronDown,
+  FileText,
+  UploadCloud,
+  CheckCircle2,
+  AlertCircle,
+  X,
+  User
+} from 'lucide-react';
 import { api } from '../../services/api';
 
-export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
-  const [data, setData] = useState(null);
+const DEFAULT_ROLES = [
+  'Software Engineer',
+  'Frontend Developer',
+  'Backend Developer',
+  'Full Stack Developer',
+  'Data Analyst',
+  'Data Scientist',
+  'Machine Learning Engineer',
+  'DevOps Engineer',
+  'Cybersecurity Analyst',
+  'UI/UX Designer'
+];
+
+export default function UnifiedDashboard({ sessionId = 1 }) {
+  const [targetRole, setTargetRole] = useState('Software Engineer');
+  const [jobDescription, setJobDescription] = useState('');
+  const [resumeFile, setResumeFile] = useState(null);
+  const [existingResumeName, setExistingResumeName] = useState('');
+  const [hasExistingResume, setHasExistingResume] = useState(false);
+  const [jdMode, setJdMode] = useState('paste'); // 'paste' | 'upload'
+  const [jdFileName, setJdFileName] = useState('');
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [savedFeedback, setSavedFeedback] = useState(false);
   const [error, setError] = useState('');
 
-  const fetchDashboardData = async () => {
-    try {
-      setLoading(true);
-      setError('');
-      const res = await api.getDashboard(sessionId);
-      setData(res);
-    } catch (err) {
-      setError(err.message || 'Failed to load dashboard data.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  const resumeInputRef = useRef(null);
+  const jdFileInputRef = useRef(null);
 
+  // Load candidate's current setup & status
   useEffect(() => {
-    fetchDashboardData();
+    let isMounted = true;
+
+    async function loadData() {
+      try {
+        setLoading(true);
+        setError('');
+
+        const [dashboardRes, statusRes] = await Promise.allSettled([
+          api.getDashboard(sessionId),
+          api.getResumeStatus(sessionId)
+        ]);
+
+        if (!isMounted) return;
+
+        if (dashboardRes.status === 'fulfilled' && dashboardRes.value) {
+          const d = dashboardRes.value;
+          if (d.target_role && d.target_role !== 'Not Configured') {
+            setTargetRole(d.target_role);
+          }
+          if (d.job_description && d.job_description !== 'Not Configured') {
+            setJobDescription(d.job_description);
+          }
+        }
+
+        if (statusRes.status === 'fulfilled' && statusRes.value) {
+          const s = statusRes.value;
+          if (s.has_resume) {
+            setHasExistingResume(true);
+            setExistingResumeName(s.resume_filename || 'Uploaded_Resume.pdf');
+          }
+          if (s.target_role && (!targetRole || targetRole === 'Software Engineer')) {
+            setTargetRole(s.target_role);
+          }
+        }
+      } catch (err) {
+        if (isMounted) {
+          setError(err.message || 'Failed to fetch existing placement data.');
+        }
+      } finally {
+        if (isMounted) setLoading(false);
+      }
+    }
+
+    loadData();
+
+    return () => {
+      isMounted = false;
+    };
   }, [sessionId]);
 
-  const handleRunResumeAnalysis = async () => {
-    try {
-      await api.analyzeResume(sessionId);
-      fetchDashboardData();
-    } catch (err) {
-      alert('Error running Resume Analysis: ' + err.message);
+  // Handle JD File Selection
+  const handleJdFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setJdFileName(file.name);
+    setSavedFeedback(false);
+
+    // If it's a text-based file, read content directly
+    if (file.type.includes('text') || file.name.endsWith('.txt') || file.name.endsWith('.md')) {
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setJobDescription(event.target.result || '');
+      };
+      reader.readAsText(file);
+    } else {
+      if (!jobDescription.trim()) {
+        setJobDescription(`Job Description from file: ${file.name}`);
+      }
     }
   };
 
-  const handleSimulateAptitude = async () => {
+  // Handle Resume File Selection
+  const handleResumeFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Validate format
+    const validExtensions = ['.pdf', '.docx', '.doc'];
+    const lowerName = file.name.toLowerCase();
+    const isValid = validExtensions.some((ext) => lowerName.endsWith(ext));
+
+    if (!isValid) {
+      setError('Please upload a PDF or DOCX resume.');
+      return;
+    }
+
+    setError('');
+    setResumeFile(file);
+    setSavedFeedback(false);
+  };
+
+  // Check if all setup fields are present
+  const isRoleValid = Boolean(targetRole && targetRole.trim());
+  const isJdValid = Boolean(jobDescription && jobDescription.trim());
+  const isResumeValid = Boolean(resumeFile || hasExistingResume);
+  const isFormComplete = isRoleValid && isJdValid && isResumeValid;
+
+  // Handle Save Information
+  const handleSave = async () => {
+    if (!isFormComplete || saving) return;
+
     try {
-      await api.submitAptitude(sessionId, {
-        section_scores: { quant: 85, logical: 90, verbal: 75, technical: 95 },
-        strengths: ["Logical Reasoning", "Data Structures"],
-        weaknesses: ["Verbal Ability"]
-      });
-      fetchDashboardData();
+      setSaving(true);
+      setError('');
+
+      const formData = new FormData();
+      formData.append('target_role', targetRole.trim());
+      formData.append('job_description', jobDescription.trim());
+      formData.append('session_id', String(sessionId));
+
+      if (resumeFile) {
+        formData.append('file', resumeFile);
+      }
+
+      await api.setupProfile(formData);
+
+      if (resumeFile) {
+        setHasExistingResume(true);
+        setExistingResumeName(resumeFile.name);
+        setResumeFile(null);
+      }
+
+      setSavedFeedback(true);
     } catch (err) {
-      alert('Error submitting Aptitude Test: ' + err.message);
+      setError(err.message || 'Failed to save information. Please try again.');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const handleSimulateInterview = async () => {
-    try {
-      await api.submitInterview(sessionId, {
-        mode: "AI",
-        content_score: 88,
-        communication_score: 82,
-        delivery_score: 85,
-        feedback: "Strong technical depth. Articulate STAR framework response clearly.",
-        suggestions: ["Maintain steady voice pitch.", "Elaborate on system scale metrics."]
-      });
-      fetchDashboardData();
-    } catch (err) {
-      alert('Error submitting Interview: ' + err.message);
-    }
-  };
+  // Available roles for select dropdown
+  const roleOptions = DEFAULT_ROLES.includes(targetRole)
+    ? DEFAULT_ROLES
+    : targetRole
+    ? [targetRole, ...DEFAULT_ROLES]
+    : DEFAULT_ROLES;
 
-  if (loading) return <div className="p-8 text-center text-slate-400">Loading Prep-Pilot Dashboard...</div>;
-  if (error) return <div className="p-8 text-center text-red-400 bg-red-950/40 rounded-xl border border-red-800 m-6">{error}</div>;
-
-  const { resume_report, aptitude_report, interview_report, overall_readiness_score, completed_modules_count, target_role } = data;
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[360px] text-theme-secondary text-sm">
+        <div className="w-8 h-8 mb-4 border-2 border-[#2F6FE0] border-t-transparent rounded-full animate-spin" />
+        <span>Loading placement readiness parameters...</span>
+      </div>
+    );
+  }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-8">
-      {/* Header & Overall Readiness Score Banner */}
-      <div className="bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6">
-        <div>
-          <span className="px-3 py-1 bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 rounded-full text-xs font-semibold uppercase tracking-wider">
-            Target Role: {target_role}
-          </span>
-          <h1 className="text-3xl font-extrabold text-white mt-2">Candidate Placement Readiness</h1>
-          <p className="text-slate-400 text-sm mt-1">
-            Anchored to shared JD input. Separate transparent reports across {completed_modules_count} completed module(s).
+    <div className="max-w-[1240px] mx-auto space-y-4 pt-1 pb-6 px-1 sm:px-0">
+      {/* ---------------- HEADER ---------------- */}
+      <div className="space-y-1">
+        {/* Title & Subtitle */}
+        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-theme-primary">
+          Welcome back!
+        </h1>
+        <p className="text-xs sm:text-sm text-theme-secondary">
+          Let's get you placement ready.
+        </p>
+        <p className="text-xs sm:text-sm text-theme-secondary">
+          Set your target role, job description, and resume. This information will be used across all modules.
+        </p>
+      </div>
+
+      {/* ---------------- MAIN CONTENT ---------------- */}
+      <div className="grid grid-cols-1 lg:grid-cols-[65%_35%] gap-4">
+        {/* LEFT CARD – INPUT FORM */}
+        <div className="bg-theme-surface border border-theme-subtle rounded-2xl p-5 sm:p-6 shadow-card space-y-5">
+          <h2 className="text-base sm:text-lg font-bold text-theme-primary tracking-tight">
+            Setup Your Placement Information
+          </h2>
+
+          {/* 1. TARGET JOB ROLE */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="target-role-select"
+              className="block text-xs sm:text-sm font-semibold text-theme-primary"
+            >
+              Target Job Role *
+            </label>
+            <div className="relative">
+              <select
+                id="target-role-select"
+                value={targetRole}
+                onChange={(e) => {
+                  setTargetRole(e.target.value);
+                  setSavedFeedback(false);
+                }}
+                className="w-full appearance-none bg-theme-inner border border-theme-subtle rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-theme-primary focus:outline-none focus:border-[#2F6FE0] focus:ring-1 focus:ring-[#2F6FE0] transition cursor-pointer pr-10"
+              >
+                <option value="" disabled>
+                  Select your target job role...
+                </option>
+                {roleOptions.map((role) => (
+                  <option key={role} value={role} className="bg-theme-surface text-theme-primary">
+                    {role}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="w-4 h-4 text-theme-muted absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* 2. JOB DESCRIPTION */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-xs sm:text-sm font-semibold text-theme-primary">
+                Job Description *
+              </label>
+              {/* Compact Mode Switch */}
+              <div className="inline-flex rounded-lg bg-theme-inner p-0.5 border border-theme-subtle">
+                <button
+                  type="button"
+                  onClick={() => setJdMode('paste')}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition cursor-pointer ${
+                    jdMode === 'paste'
+                      ? 'bg-theme-surface text-theme-primary shadow-2xs font-semibold'
+                      : 'text-theme-muted hover:text-theme-secondary'
+                  }`}
+                >
+                  Paste JD
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setJdMode('upload')}
+                  className={`px-2.5 py-1 text-[11px] font-medium rounded-md transition cursor-pointer ${
+                    jdMode === 'upload'
+                      ? 'bg-theme-surface text-theme-primary shadow-2xs font-semibold'
+                      : 'text-theme-muted hover:text-theme-secondary'
+                  }`}
+                >
+                  Upload JD
+                </button>
+              </div>
+            </div>
+
+            {jdMode === 'paste' ? (
+              <div>
+                <textarea
+                  rows={3}
+                  value={jobDescription}
+                  onChange={(e) => {
+                    setJobDescription(e.target.value);
+                    setSavedFeedback(false);
+                  }}
+                  placeholder="Paste the target job description or requirements here..."
+                  className="w-full bg-theme-inner border border-theme-subtle rounded-xl px-3.5 py-2.5 text-xs sm:text-sm text-theme-primary placeholder:text-theme-muted focus:outline-none focus:border-[#2F6FE0] focus:ring-1 focus:ring-[#2F6FE0] transition resize-y leading-relaxed"
+                />
+              </div>
+            ) : (
+              <div>
+                <input
+                  type="file"
+                  ref={jdFileInputRef}
+                  onChange={handleJdFileChange}
+                  accept=".txt,.md,.pdf,.docx,.doc"
+                  className="hidden"
+                />
+                <div
+                  onClick={() => jdFileInputRef.current?.click()}
+                  className="w-full bg-theme-inner hover:bg-theme-elevated/70 border border-dashed border-theme-subtle hover:border-[#2F6FE0]/40 rounded-xl p-4 text-center cursor-pointer transition flex flex-col items-center justify-center space-y-1.5 group"
+                >
+                  <UploadCloud className="w-5 h-5 text-theme-muted group-hover:text-[#2F6FE0] transition" />
+                  <div className="text-xs font-semibold text-theme-primary">
+                    {jdFileName ? jdFileName : 'Upload Job Description'}
+                  </div>
+                  <div className="text-[11px] text-theme-muted">
+                    Supports .txt, .md, .pdf, or .docx
+                  </div>
+                </div>
+                {jobDescription.trim() && (
+                  <p className="mt-1 text-[11px] text-theme-secondary truncate px-1">
+                    Preview: {jobDescription.slice(0, 80)}...
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 3. RESUME */}
+          <div className="space-y-1.5">
+            <label className="block text-xs sm:text-sm font-semibold text-theme-primary">Resume *</label>
+
+            <input
+              type="file"
+              ref={resumeInputRef}
+              onChange={handleResumeFileChange}
+              accept=".pdf,.docx,.doc"
+              className="hidden"
+            />
+
+            {resumeFile || hasExistingResume ? (
+              <div className="bg-theme-inner border border-theme-subtle rounded-xl p-3.5 flex items-center justify-between gap-3">
+                <div className="flex items-center space-x-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#2F6FE0]/10 border border-[#2F6FE0]/25 flex items-center justify-center text-[#2F6FE0] flex-shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs sm:text-sm font-semibold text-theme-primary truncate">
+                      {resumeFile ? resumeFile.name : existingResumeName || 'Resume.pdf'}
+                    </div>
+                    <div className="text-[11px] text-emerald-500 dark:text-emerald-400 font-medium flex items-center mt-0.5">
+                      <span>✓ Uploaded</span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => resumeInputRef.current?.click()}
+                  className="px-3 py-1.5 bg-theme-surface hover:bg-theme-elevated border border-theme-subtle text-theme-secondary hover:text-theme-primary text-xs font-medium rounded-lg transition flex-shrink-0 cursor-pointer"
+                >
+                  Change File
+                </button>
+              </div>
+            ) : (
+              <div
+                onClick={() => resumeInputRef.current?.click()}
+                className="w-full bg-theme-inner hover:bg-theme-elevated/70 border border-dashed border-theme-subtle hover:border-[#2F6FE0]/40 rounded-xl p-4 text-center cursor-pointer transition flex flex-col items-center justify-center space-y-1.5 group"
+              >
+                <UploadCloud className="w-5 h-5 text-theme-muted group-hover:text-[#2F6FE0] transition" />
+                <div className="text-xs font-semibold text-theme-primary">
+                  Upload Resume
+                </div>
+                <div className="text-[11px] text-theme-muted">
+                  Supported formats: PDF / DOCX
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 4. SAVE BUTTON */}
+          <div className="pt-3 border-t border-theme-subtle flex flex-col-reverse sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="flex items-center min-h-[22px]">
+              {savedFeedback ? (
+                <span className="text-xs font-semibold text-emerald-500 dark:text-emerald-400 flex items-center">
+                  <CheckCircle2 className="w-3.5 h-3.5 mr-1.5 flex-shrink-0" />
+                  Saved successfully
+                </span>
+              ) : !isFormComplete ? (
+                <span className="text-[11px] text-theme-muted">
+                  Please select target role, enter JD, and upload resume.
+                </span>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!isFormComplete || saving}
+              className="w-full sm:w-auto px-6 py-2.5 bg-[#2F6FE0] hover:bg-[#255ec4] active:bg-[#1d4bb0] text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition duration-150 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center space-x-2 cursor-pointer"
+            >
+              {saving ? (
+                <>
+                  <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin mr-1.5" />
+                  <span>Saving...</span>
+                </>
+              ) : (
+                <span>Save Information</span>
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* RIGHT CARD – INPUT STATUS */}
+        <div className="bg-theme-surface border border-theme-subtle rounded-2xl p-6 shadow-card space-y-4">
+          <h2 className="text-lg font-bold text-theme-primary tracking-tight">
+            Input Status
+          </h2>
+          <p className="text-sm text-theme-secondary mb-4">
+            Track the information used across your placement modules.
+          </p>
+
+          {/* Role status block */}
+          <div className="bg-theme-inner border border-theme-subtle rounded-lg p-4 flex flex-col space-y-2">
+            <div className="flex items-center space-x-2">
+              <User className="w-4 h-4 text-theme-muted flex-shrink-0" />
+              <span className="font-medium uppercase text-xs text-theme-primary">Target Job Role</span>
+            </div>
+            <p className="text-sm font-medium text-theme-primary truncate">
+              {targetRole && targetRole.trim() ? targetRole : 'Not selected'}
+            </p>
+            {targetRole && targetRole.trim() ? (
+              <div className="flex items-center text-emerald-500 dark:text-emerald-400">
+                <CheckCircle2 className="w-4 h-4 mr-1 flex-shrink-0" />
+                <span className="font-medium">Selected</span>
+              </div>
+            ) : (
+              <div className="flex items-center text-theme-muted">
+                <AlertCircle className="w-4 h-4 mr-1 flex-shrink-0" />
+                <span className="font-medium">Required</span>
+              </div>
+            )}
+          </div>
+
+          {/* Job Description status block */}
+          <div className="bg-theme-inner border border-theme-subtle rounded-lg p-4 flex flex-col space-y-2">
+            <div className="flex items-center space-x-2">
+              <FileText className="w-4 h-4 text-theme-muted flex-shrink-0" />
+              <span className="font-medium uppercase text-xs text-theme-primary">Job Description</span>
+            </div>
+            <p className="text-sm font-medium text-theme-primary truncate">
+              {jobDescription && jobDescription.trim()
+                ? `${jobDescription.length} characters`
+                : 'Not added'}
+            </p>
+            {jobDescription && jobDescription.trim() ? (
+              <div className="flex items-center text-emerald-500 dark:text-emerald-400">
+                <CheckCircle2 className="w-4 h-4 mr-1 flex-shrink-0" />
+                <span className="font-medium">Added</span>
+              </div>
+            ) : (
+              <div className="flex items-center text-theme-muted">
+                <AlertCircle className="w-4 h-4 mr-1 flex-shrink-0" />
+                <span className="font-medium">Required</span>
+              </div>
+            )}
+          </div>
+
+          {/* Resume status block */}
+          <div className="bg-theme-inner border border-theme-subtle rounded-lg p-4 flex flex-col space-y-2">
+            <div className="flex items-center space-x-2">
+              <UploadCloud className="w-4 h-4 text-theme-muted flex-shrink-0" />
+              <span className="font-medium uppercase text-xs text-theme-primary">Resume</span>
+            </div>
+            <p className="text-sm font-medium text-theme-primary truncate">
+              {resumeFile ? resumeFile.name : hasExistingResume ? existingResumeName : 'No resume uploaded'}
+            </p>
+            {resumeFile || hasExistingResume ? (
+              <div className="flex items-center text-emerald-500 dark:text-emerald-400">
+                <CheckCircle2 className="w-4 h-4 mr-1 flex-shrink-0" />
+                <span className="font-medium">Uploaded</span>
+              </div>
+            ) : (
+              <div className="flex items-center text-theme-muted">
+                <AlertCircle className="w-4 h-4 mr-1 flex-shrink-0" />
+                <span className="font-medium">Required</span>
+              </div>
+            )}
+          </div>
+
+          {/* Completion summary */}
+          <div className="bg-theme-inner border border-theme-subtle rounded-lg p-4">
+            {isRoleValid && isJdValid && isResumeValid ? (
+              <div className="flex items-center text-emerald-500 dark:text-emerald-400">
+                <CheckCircle2 className="w-4 h-4 mr-1 flex-shrink-0" />
+                <span className="font-medium">Placement information ready</span>
+              </div>
+            ) : (
+              <div className="flex flex-col text-theme-muted">
+                <span className="font-medium">Complete the required information</span>
+                <span className="text-xs">Add your role, JD and resume to continue.</span>
+              </div>
+            )}
+          </div>
+
+          <p className="text-xs text-theme-secondary mt-3">
+            You can update this information anytime. It will be used across all modules.
           </p>
         </div>
-
-        <div className="bg-slate-900/80 border border-indigo-500/30 rounded-2xl p-6 text-center min-w-[220px]">
-          <div className="text-slate-400 text-xs font-semibold uppercase tracking-wider">Overall Readiness</div>
-          <div className="text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-indigo-400 to-cyan-400 mt-1">
-            {overall_readiness_score}%
-          </div>
-          <div className="text-xs text-slate-500 mt-1">Combined across active modules</div>
-        </div>
-      </div>
-
-      {/* Module Quick Controls */}
-      <div className="flex flex-wrap gap-4">
-        <button onClick={handleRunResumeAnalysis} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition shadow-md">
-          ⚡ Run/Refresh Resume Analysis
-        </button>
-        <button onClick={handleSimulateAptitude} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition shadow-md">
-          📝 Simulate Aptitude Test
-        </button>
-        <button onClick={handleSimulateInterview} className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold rounded-lg transition shadow-md">
-          🎙️ Simulate AI Interview
-        </button>
-        <button onClick={onResetProfile} className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-semibold rounded-lg ml-auto transition">
-          ✏️ Edit Profile & JD
-        </button>
-      </div>
-
-      {/* Grid of 3 Separate Transparent Module Reports */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        
-        {/* 📄 Module 1: Resume Report */}
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 flex flex-col justify-between shadow-lg">
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold text-blue-400">1. Resume Analysis Report</h2>
-              <span className="text-xs bg-blue-900/50 text-blue-300 px-2.5 py-1 rounded-md border border-blue-700">
-                {resume_report ? `${resume_report.ats_score}% ATS Score` : 'Pending'}
-              </span>
-            </div>
-
-            {resume_report ? (
-              <div className="space-y-4 text-sm">
-                <div className="bg-slate-900/70 p-3 rounded-lg">
-                  <div className="text-xs text-slate-400 font-semibold mb-1">Matched Keywords:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(resume_report.keyword_matches?.matched || []).slice(0, 6).map((k, i) => (
-                      <span key={i} className="bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded text-xs">
-                        ✓ {k}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="bg-slate-900/70 p-3 rounded-lg">
-                  <div className="text-xs text-slate-400 font-semibold mb-1">Identified Skill Gaps:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(resume_report.skill_gaps?.missing || []).slice(0, 4).map((k, i) => (
-                      <span key={i} className="bg-rose-950 text-rose-300 border border-rose-800 px-2 py-0.5 rounded text-xs">
-                        ✗ {k}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-xs text-slate-400 font-semibold mb-1">Actionable Suggestions:</div>
-                  <ul className="list-disc list-inside text-xs text-slate-300 space-y-1">
-                    {(resume_report.suggestions || []).map((s, i) => (
-                      <li key={i}>{s}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            ) : (
-              <div className="text-slate-500 text-sm italic py-8 text-center">
-                Module not completed yet. Click "Run/Refresh Resume Analysis" to analyze.
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 📝 Module 2: Aptitude Report */}
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 flex flex-col justify-between shadow-lg">
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold text-emerald-400">2. Aptitude Test Report</h2>
-              <span className="text-xs bg-emerald-900/50 text-emerald-300 px-2.5 py-1 rounded-md border border-emerald-700">
-                {aptitude_report ? `${aptitude_report.total_score}% Score` : 'Pending'}
-              </span>
-            </div>
-
-            {aptitude_report ? (
-              <div className="space-y-4 text-sm">
-                <div className="bg-slate-900/70 p-3 rounded-lg space-y-2">
-                  <div className="text-xs text-slate-400 font-semibold">Section-wise Breakdown:</div>
-                  {Object.entries(aptitude_report.section_scores || {}).map(([sec, val]) => (
-                    <div key={sec} className="flex justify-between items-center text-xs">
-                      <span className="capitalize text-slate-300">{sec}</span>
-                      <span className="font-semibold text-emerald-400">{val}%</span>
-                    </div>
-                  ))}
-                </div>
-
-                <div>
-                  <div className="text-xs text-slate-400 font-semibold mb-1">Strengths:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(aptitude_report.strengths || []).map((s, i) => (
-                      <span key={i} className="bg-emerald-950 text-emerald-300 border border-emerald-800 px-2 py-0.5 rounded text-xs">
-                        ★ {s}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="text-xs text-slate-400 font-semibold mb-1">Weaknesses:</div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(aptitude_report.weaknesses || []).map((w, i) => (
-                      <span key={i} className="bg-amber-950 text-amber-300 border border-amber-800 px-2 py-0.5 rounded text-xs">
-                        ⚠️ {w}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="text-slate-500 text-sm italic py-8 text-center">
-                Module not completed yet. Click "Simulate Aptitude Test" to complete.
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* 🎙️ Module 3: Interview Report */}
-        <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 flex flex-col justify-between shadow-lg">
-          <div>
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-bold text-purple-400">3. Interview Report</h2>
-              <span className="text-xs bg-purple-900/50 text-purple-300 px-2.5 py-1 rounded-md border border-purple-700">
-                {interview_report ? `${interview_report.total_score}% Score (${interview_report.mode})` : 'Pending'}
-              </span>
-            </div>
-
-            {interview_report ? (
-              <div className="space-y-4 text-sm">
-                <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="bg-slate-900/70 p-2 rounded-lg">
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase">Content</div>
-                    <div className="text-sm font-bold text-purple-300">{interview_report.content_score}%</div>
-                  </div>
-                  <div className="bg-slate-900/70 p-2 rounded-lg">
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase">Comm</div>
-                    <div className="text-sm font-bold text-purple-300">{interview_report.communication_score}%</div>
-                  </div>
-                  <div className="bg-slate-900/70 p-2 rounded-lg">
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase">Delivery</div>
-                    <div className="text-sm font-bold text-purple-300">{interview_report.delivery_score}%</div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-900/70 p-3 rounded-lg">
-                  <div className="text-xs text-slate-400 font-semibold mb-1">Feedback:</div>
-                  <p className="text-xs text-slate-300 italic">{interview_report.feedback}</p>
-                </div>
-
-                <div>
-                  <div className="text-xs text-slate-400 font-semibold mb-1">Suggestions:</div>
-                  <ul className="list-disc list-inside text-xs text-slate-300 space-y-1">
-                    {(interview_report.suggestions || []).map((s, i) => (
-                      <li key={i}>{s}</li>
-                    ))}
-                  </ul>
-                </div>
-              </div>
-            ) : (
-              <div className="text-slate-500 text-sm italic py-8 text-center">
-                Module not completed yet. Click "Simulate AI Interview" to complete.
-              </div>
-            )}
-          </div>
-        </div>
-
       </div>
     </div>
   );
