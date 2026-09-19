@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
 import {
   Sparkles,
   Zap,
@@ -11,11 +12,8 @@ import {
   User,
   Mail,
   Phone,
-  GraduationCap,
   Briefcase,
   CheckCircle,
-  AlertCircle,
-  Clock,
   ArrowRight,
   ExternalLink,
   ChevronRight,
@@ -70,6 +68,8 @@ const FALLBACK_DASHBOARD = {
 };
 
 export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
+  const { isDark } = useTheme();
+
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -134,7 +134,6 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
       } catch (apiErr) {
         console.warn('Simulating resume analysis (offline API):', apiErr.message);
       }
-      // Update data state
       setData(prev => ({
         ...prev,
         completed_modules_count: Math.max(prev?.completed_modules_count || 1, 1),
@@ -243,8 +242,14 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 space-y-8 animate-fadeIn">
 
-      {/* 1. HERO BANNER: Welcome Back & Inset AI Insight (Matching Reference) */}
-      <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden backdrop-blur">
+      {/* 1. HERO BANNER: Welcome Back & Inset AI Insight */}
+      <div
+        className={`rounded-2xl p-6 sm:p-8 shadow-2xl relative overflow-hidden backdrop-blur border transition duration-200 ${
+          isDark
+            ? 'bg-[#111625]/90 border-slate-800/90 text-white'
+            : 'bg-gradient-to-br from-indigo-50/70 via-white to-cyan-50/70 border-slate-200 text-slate-900 shadow-sm'
+        }`}
+      >
         {/* Subtle Ambient Glowing Gradients */}
         <div className="absolute -top-24 -left-24 w-72 h-72 bg-cyan-500/10 rounded-full blur-3xl pointer-events-none"></div>
         <div className="absolute -bottom-24 -right-24 w-72 h-72 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none"></div>
@@ -253,19 +258,27 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
           
           {/* Hero Left Content */}
           <div className="lg:col-span-8 space-y-4">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+            <div
+              className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border ${
+                isDark
+                  ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30'
+                  : 'bg-cyan-50 text-cyan-800 border-cyan-200'
+              }`}
+            >
               <Sparkles className="w-3.5 h-3.5" />
               AI Powered Placement Copilot
             </div>
 
-            <h1 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight">
               Welcome back,{' '}
-              <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 via-indigo-300 to-purple-400">
+              <span className="text-transparent bg-clip-text bg-gradient-to-r from-cyan-500 via-indigo-500 to-purple-600">
                 {candidateProfile.fullName || 'Candidate'}
               </span>
             </h1>
 
-            <p className="text-slate-400 text-sm sm:text-base max-w-2xl leading-relaxed">
+            <p className={`text-sm sm:text-base max-w-2xl leading-relaxed ${
+              isDark ? 'text-slate-400' : 'text-slate-600'
+            }`}>
               Your AI workspace is running smoothly. Here&apos;s your placement readiness breakdown today across ATS resume matching, technical aptitude, and mock interviews.
             </p>
 
@@ -282,28 +295,48 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
 
               <button
                 onClick={onResetProfile}
-                className="px-5 py-2.5 bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white font-semibold text-sm rounded-xl border border-slate-700/80 transition flex items-center gap-2"
+                className={`px-5 py-2.5 font-semibold text-sm rounded-xl border transition flex items-center gap-2 ${
+                  isDark
+                    ? 'bg-slate-900/80 hover:bg-slate-800 text-slate-200 hover:text-white border-slate-700/80'
+                    : 'bg-white hover:bg-slate-50 text-slate-700 hover:text-slate-900 border-slate-300 shadow-2xs'
+                }`}
               >
-                <User className="w-4 h-4 text-slate-400" />
+                <User className={`w-4 h-4 ${isDark ? 'text-slate-400' : 'text-slate-500'}`} />
                 <span>Edit Profile & JD</span>
               </button>
             </div>
           </div>
 
-          {/* Hero Right: Inset AI Insight Card (Matching Reference) */}
+          {/* Hero Right: Inset AI Insight Card */}
           <div className="lg:col-span-4">
-            <div className="bg-[#0a0d14]/80 border border-cyan-500/30 rounded-2xl p-5 shadow-lg relative overflow-hidden backdrop-blur group hover:border-cyan-500/50 transition">
-              <div className="flex items-center gap-2 text-cyan-400 font-semibold text-sm mb-2">
+            <div
+              className={`rounded-2xl p-5 shadow-lg relative overflow-hidden backdrop-blur border transition group ${
+                isDark
+                  ? 'bg-[#0a0d14]/80 border-cyan-500/30 hover:border-cyan-500/50'
+                  : 'bg-white/90 border-cyan-200 hover:border-cyan-300 shadow-xs'
+              }`}
+            >
+              <div className="flex items-center gap-2 text-cyan-500 font-semibold text-sm mb-2">
                 <Sparkles className="w-4 h-4" />
                 <span>AI Insight</span>
               </div>
-              <p className="text-xs text-slate-300 leading-relaxed">
-                Your resume match increased by <span className="text-cyan-300 font-semibold">14%</span> for{' '}
-                <span className="text-white font-medium">{target_role}</span>. Consider practicing Verbal Ability to boost overall aptitude percentile above 90%.
+              <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                Your resume match increased by{' '}
+                <span className="text-cyan-500 font-bold">14%</span> for{' '}
+                <span className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  {target_role}
+                </span>. Consider practicing Verbal Ability to boost overall aptitude percentile above 90%.
               </p>
-              <div className="mt-3 pt-3 border-t border-slate-800/80 flex items-center justify-between text-[11px] text-slate-400">
+              <div
+                className={`mt-3 pt-3 border-t flex items-center justify-between text-[11px] ${
+                  isDark ? 'border-slate-800/80 text-slate-400' : 'border-slate-100 text-slate-500'
+                }`}
+              >
                 <span>Model: PrepPilot-v1.4</span>
-                <span className="text-cyan-400 font-medium cursor-pointer hover:underline" onClick={handleSimulateAptitude}>
+                <span
+                  className="text-cyan-500 font-semibold cursor-pointer hover:underline"
+                  onClick={handleSimulateAptitude}
+                >
                   Take Verbal Test →
                 </span>
               </div>
@@ -313,104 +346,168 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
         </div>
       </div>
 
-      {/* 2. STAT METRIC CARDS ROW: 4 Cards (Matching Reference Layout) */}
+      {/* 2. STAT METRIC CARDS ROW: 4 Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         
         {/* Stat 1: ATS Resume Score */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 hover:border-cyan-500/30 rounded-2xl p-5 shadow-lg transition duration-200">
+        <div
+          className={`rounded-2xl p-5 shadow-lg border transition duration-200 ${
+            isDark
+              ? 'bg-[#111625]/90 border-slate-800/90 hover:border-cyan-500/30'
+              : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs hover:shadow-md'
+          }`}
+        >
           <div className="flex justify-between items-start mb-3">
-            <div className="p-2.5 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+            <div className={`p-2.5 rounded-xl border ${
+              isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-600 border-cyan-200'
+            }`}>
               <Zap className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 px-2 py-0.5 rounded-md">
+            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${
+              isDark ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/50' : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+            }`}>
               <TrendingUp className="w-3 h-3" />
               +12%
             </span>
           </div>
-          <div className="text-2xl font-black text-white tracking-tight">
+          <div className={`text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             {resume_report ? `${atsScore}%` : 'Pending'}
           </div>
-          <div className="text-xs font-semibold text-slate-300 mt-0.5">ATS Match Score</div>
-          <div className="text-[11px] text-slate-500 mt-1">Target JD Aligned • 6 Matched</div>
+          <div className={`text-xs font-semibold mt-0.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            ATS Match Score
+          </div>
+          <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
+            Target JD Aligned • 6 Matched
+          </div>
         </div>
 
         {/* Stat 2: Aptitude Score */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 hover:border-indigo-500/30 rounded-2xl p-5 shadow-lg transition duration-200">
+        <div
+          className={`rounded-2xl p-5 shadow-lg border transition duration-200 ${
+            isDark
+              ? 'bg-[#111625]/90 border-slate-800/90 hover:border-indigo-500/30'
+              : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs hover:shadow-md'
+          }`}
+        >
           <div className="flex justify-between items-start mb-3">
-            <div className="p-2.5 rounded-xl bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+            <div className={`p-2.5 rounded-xl border ${
+              isDark ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : 'bg-indigo-50 text-indigo-600 border-indigo-200'
+            }`}>
               <FileText className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 px-2 py-0.5 rounded-md">
+            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${
+              isDark ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/50' : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+            }`}>
               <TrendingUp className="w-3 h-3" />
               +8%
             </span>
           </div>
-          <div className="text-2xl font-black text-white tracking-tight">
+          <div className={`text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             {aptitude_report ? `${aptScore}%` : 'Pending'}
           </div>
-          <div className="text-xs font-semibold text-slate-300 mt-0.5">Aptitude Percentile</div>
-          <div className="text-[11px] text-slate-500 mt-1">4 sections evaluated • 95% Tech</div>
+          <div className={`text-xs font-semibold mt-0.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            Aptitude Percentile
+          </div>
+          <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
+            4 sections evaluated • 95% Tech
+          </div>
         </div>
 
         {/* Stat 3: Mock Interview Score */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 hover:border-purple-500/30 rounded-2xl p-5 shadow-lg transition duration-200">
+        <div
+          className={`rounded-2xl p-5 shadow-lg border transition duration-200 ${
+            isDark
+              ? 'bg-[#111625]/90 border-slate-800/90 hover:border-purple-500/30'
+              : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs hover:shadow-md'
+          }`}
+        >
           <div className="flex justify-between items-start mb-3">
-            <div className="p-2.5 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/20">
+            <div className={`p-2.5 rounded-xl border ${
+              isDark ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-purple-50 text-purple-600 border-purple-200'
+            }`}>
               <Sparkles className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 px-2 py-0.5 rounded-md">
+            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${
+              isDark ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/50' : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+            }`}>
               <TrendingUp className="w-3 h-3" />
               +34%
             </span>
           </div>
-          <div className="text-2xl font-black text-white tracking-tight">
+          <div className={`text-2xl font-black tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             {interview_report ? `${intScore}%` : 'Pending'}
           </div>
-          <div className="text-xs font-semibold text-slate-300 mt-0.5">Mock Interview</div>
-          <div className="text-[11px] text-slate-500 mt-1">STAR framework • AI Evaluated</div>
+          <div className={`text-xs font-semibold mt-0.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            Mock Interview
+          </div>
+          <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
+            STAR framework • AI Evaluated
+          </div>
         </div>
 
         {/* Stat 4: Combined Placement Readiness */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 hover:border-emerald-500/30 rounded-2xl p-5 shadow-lg transition duration-200">
+        <div
+          className={`rounded-2xl p-5 shadow-lg border transition duration-200 ${
+            isDark
+              ? 'bg-[#111625]/90 border-slate-800/90 hover:border-emerald-500/30'
+              : 'bg-white border-slate-200 hover:border-slate-300 shadow-xs hover:shadow-md'
+          }`}
+        >
           <div className="flex justify-between items-start mb-3">
-            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <div className={`p-2.5 rounded-xl border ${
+              isDark ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+            }`}>
               <Award className="w-5 h-5" />
             </div>
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-400 bg-emerald-950/40 border border-emerald-800/50 px-2 py-0.5 rounded-md">
+            <span className={`inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-md border ${
+              isDark ? 'text-emerald-400 bg-emerald-950/40 border-emerald-800/50' : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+            }`}>
               <TrendingUp className="w-3 h-3" />
               +5%
             </span>
           </div>
-          <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 to-cyan-400 tracking-tight">
+          <div className="text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-cyan-500 tracking-tight">
             {overall_readiness_score}%
           </div>
-          <div className="text-xs font-semibold text-slate-300 mt-0.5">Overall Readiness</div>
-          <div className="text-[11px] text-slate-500 mt-1">{completed_modules_count} of 3 modules verified</div>
+          <div className={`text-xs font-semibold mt-0.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+            Overall Readiness
+          </div>
+          <div className={`text-[11px] mt-1 ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
+            {completed_modules_count} of 3 modules verified
+          </div>
         </div>
 
       </div>
 
-      {/* 3. LOWER TWO-COLUMN LAYOUT (Matching Reference Structure) */}
+      {/* 3. LOWER TWO-COLUMN LAYOUT */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
         
         {/* LEFT COLUMN: Candidate Profile, Skills, and Evaluation Modules (8 cols) */}
         <div className="lg:col-span-8 space-y-8">
 
           {/* Candidate Profile Summary Card */}
-          <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+          <div
+            className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+              isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+            }`}
+          >
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b ${
+                isDark ? 'border-slate-800/80' : 'border-slate-100'
+              }`}
+            >
               <div className="flex items-center gap-3">
                 <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-600 flex items-center justify-center text-white font-black text-lg shadow-md">
                   {candidateProfile.fullName ? candidateProfile.fullName.charAt(0) : 'A'}
                 </div>
                 <div>
-                  <h2 className="text-lg font-bold text-white flex items-center gap-2">
+                  <h2 className={`text-lg font-bold flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
                     {candidateProfile.fullName || 'Alex Morgan'}
-                    <span className="px-2 py-0.5 bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 rounded-md text-[11px] font-semibold">
+                    <span className="px-2 py-0.5 bg-cyan-500/10 text-cyan-500 border border-cyan-500/30 rounded-md text-[11px] font-semibold">
                       Verified
                     </span>
                   </h2>
-                  <p className="text-xs text-slate-400 flex items-center gap-2 mt-0.5">
+                  <p className={`text-xs flex items-center gap-2 mt-0.5 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                     <span>{candidateProfile.degree}</span>
                     <span>•</span>
                     <span>{candidateProfile.institution}</span>
@@ -419,12 +516,22 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
               </div>
 
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-slate-400 bg-slate-900 px-3 py-1 rounded-lg border border-slate-800">
-                  Target: <span className="text-cyan-400 font-bold">{target_role}</span>
+                <span
+                  className={`text-xs font-mono px-3 py-1 rounded-lg border ${
+                    isDark
+                      ? 'text-slate-400 bg-slate-900 border-slate-800'
+                      : 'text-slate-600 bg-slate-100 border-slate-200'
+                  }`}
+                >
+                  Target: <span className="text-cyan-500 font-bold">{target_role}</span>
                 </span>
                 <button
                   onClick={onResetProfile}
-                  className="p-1.5 text-slate-400 hover:text-white rounded-lg bg-slate-800/60 hover:bg-slate-700/80 transition"
+                  className={`p-1.5 rounded-lg transition ${
+                    isDark
+                      ? 'text-slate-400 hover:text-white bg-slate-800/60 hover:bg-slate-700/80'
+                      : 'text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200'
+                  }`}
                   title="Edit Profile"
                 >
                   <ExternalLink className="w-4 h-4" />
@@ -434,27 +541,29 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
 
             {/* Candidate Metadata Row */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 text-xs">
-              <div className="flex items-center gap-2 text-slate-300">
-                <Mail className="w-4 h-4 text-slate-500 shrink-0" />
+              <div className={`flex items-center gap-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                <Mail className="w-4 h-4 text-slate-400 shrink-0" />
                 <span className="truncate">{candidateProfile.email}</span>
               </div>
-              <div className="flex items-center gap-2 text-slate-300">
-                <Phone className="w-4 h-4 text-slate-500 shrink-0" />
+              <div className={`flex items-center gap-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                <Phone className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>{candidateProfile.phone}</span>
               </div>
-              <div className="flex items-center gap-2 text-slate-300">
-                <Briefcase className="w-4 h-4 text-slate-500 shrink-0" />
+              <div className={`flex items-center gap-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                <Briefcase className="w-4 h-4 text-slate-400 shrink-0" />
                 <span>Tier-1 Tech Ready</span>
               </div>
             </div>
 
             {/* Candidate Skills Breakdown */}
-            <div className="mt-5 pt-4 border-t border-slate-800/80">
+            <div className={`mt-5 pt-4 border-t ${isDark ? 'border-slate-800/80' : 'border-slate-100'}`}>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider">
+                <span className={`text-xs font-semibold uppercase tracking-wider ${
+                  isDark ? 'text-slate-400' : 'text-slate-500'
+                }`}>
                   Configured Candidate Skills:
                 </span>
-                <span className="text-[11px] text-slate-500">
+                <span className={`text-[11px] ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                   {candidateProfile.skills?.length || 0} active tags
                 </span>
               </div>
@@ -462,9 +571,13 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
                 {(candidateProfile.skills || []).map((skill, idx) => (
                   <span
                     key={idx}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-900 text-slate-200 border border-slate-700/60 rounded-lg text-xs font-medium"
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border ${
+                      isDark
+                        ? 'bg-slate-900 text-slate-200 border-slate-700/60'
+                        : 'bg-slate-100 text-slate-800 border-slate-300'
+                    }`}
                   >
-                    <Code className="w-3 h-3 text-cyan-400" />
+                    <Code className="w-3 h-3 text-cyan-500" />
                     {skill}
                   </span>
                 ))}
@@ -472,18 +585,22 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
             </div>
 
             {/* Shared Resume & JD Preview Strip */}
-            <div className="mt-4 pt-4 border-t border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-              <div className="flex items-center gap-2 text-slate-300">
-                <FileText className="w-4 h-4 text-cyan-400" />
-                <span className="font-medium text-slate-200">
+            <div
+              className={`mt-4 pt-4 border-t flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                isDark ? 'border-slate-800/80' : 'border-slate-100'
+              }`}
+            >
+              <div className={`flex items-center gap-2 ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                <FileText className="w-4 h-4 text-cyan-500" />
+                <span className={`font-medium ${isDark ? 'text-slate-200' : 'text-slate-900'}`}>
                   {candidateProfile.resumeFileName || 'Candidate_Resume.pdf'}
                 </span>
-                <span className="text-slate-500">(Active shared resume)</span>
+                <span className={isDark ? 'text-slate-500' : 'text-slate-400'}>(Active shared resume)</span>
               </div>
 
               <button
                 onClick={() => setShowJdPreview(!showJdPreview)}
-                className="text-cyan-400 hover:text-cyan-300 font-semibold flex items-center gap-1 self-start sm:self-auto"
+                className="text-cyan-500 hover:text-cyan-600 font-semibold flex items-center gap-1 self-start sm:self-auto"
               >
                 <span>{showJdPreview ? 'Hide Target JD' : 'Preview Shared JD'}</span>
                 <ChevronRight className={`w-3.5 h-3.5 transition-transform ${showJdPreview ? 'rotate-90' : ''}`} />
@@ -492,8 +609,16 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
 
             {/* Toggleable JD Preview */}
             {showJdPreview && (
-              <div className="mt-3 p-3.5 bg-[#0a0d14] rounded-xl border border-slate-800 text-xs text-slate-400 leading-relaxed font-mono">
-                <div className="text-[10px] text-slate-500 uppercase font-semibold mb-1">Target Job Description (JD):</div>
+              <div
+                className={`mt-3 p-3.5 rounded-xl border text-xs leading-relaxed font-mono ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-400'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                }`}
+              >
+                <div className="text-[10px] uppercase font-semibold mb-1 text-slate-500">
+                  Target Job Description (JD):
+                </div>
                 {candidateProfile.jobDescription || 'No JD pasted yet.'}
               </div>
             )}
@@ -502,33 +627,53 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
           {/* Section Header: Active Modules */}
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-cyan-500/10 text-cyan-400">
+              <div className={`p-1.5 rounded-lg ${isDark ? 'bg-cyan-500/10 text-cyan-400' : 'bg-cyan-100 text-cyan-700'}`}>
                 <Zap className="w-4 h-4" />
               </div>
-              <h2 className="text-lg font-bold text-white">Active Modules & Preparation</h2>
+              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                Active Modules & Preparation
+              </h2>
             </div>
-            <span className="text-xs text-slate-400">
+            <span className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
               3 Modules Linked to JD
             </span>
           </div>
 
           {/* 📄 Module 1: Resume Analysis Report */}
-          <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+          <div
+            className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+              isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+            }`}
+          >
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b ${
+                isDark ? 'border-slate-800/80' : 'border-slate-100'
+              }`}
+            >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="p-1.5 rounded-lg bg-blue-500/10 text-blue-400 border border-blue-500/20">
+                  <span className={`p-1.5 rounded-lg border ${
+                    isDark ? 'bg-blue-500/10 text-blue-400 border-blue-500/20' : 'bg-blue-50 text-blue-600 border-blue-200'
+                  }`}>
                     <FileText className="w-4 h-4" />
                   </span>
-                  <h3 className="text-base font-bold text-white">1. Resume Analysis & ATS Scanner</h3>
+                  <h3 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    1. Resume Analysis & ATS Scanner
+                  </h3>
                 </div>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                   Evaluates keyword alignment against the shared JD
                 </p>
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="px-3 py-1 rounded-xl text-xs font-bold bg-blue-950/60 text-blue-300 border border-blue-800/60">
+                <span
+                  className={`px-3 py-1 rounded-xl text-xs font-bold border ${
+                    isDark
+                      ? 'bg-blue-950/60 text-blue-300 border-blue-800/60'
+                      : 'bg-blue-50 text-blue-700 border-blue-200'
+                  }`}
+                >
                   {resume_report ? `${resume_report.ats_score}% ATS Score` : 'Pending'}
                 </span>
                 <button
@@ -545,14 +690,27 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
             {resume_report ? (
               <div className="space-y-4 pt-4 text-xs">
                 {/* Keywords Matched */}
-                <div className="bg-[#0a0d14]/70 p-3.5 rounded-xl border border-slate-800/70">
-                  <div className="text-slate-400 font-semibold mb-2 flex items-center justify-between">
-                    <span>Matched JD Keywords ({resume_report.keyword_matches?.matched?.length || 0}):</span>
-                    <span className="text-emerald-400 font-normal">Passed Filter</span>
+                <div
+                  className={`p-3.5 rounded-xl border ${
+                    isDark ? 'bg-[#0a0d14]/70 border-slate-800/70' : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className="font-semibold mb-2 flex items-center justify-between">
+                    <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
+                      Matched JD Keywords ({resume_report.keyword_matches?.matched?.length || 0}):
+                    </span>
+                    <span className="text-emerald-500 font-normal">Passed Filter</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(resume_report.keyword_matches?.matched || []).map((k, i) => (
-                      <span key={i} className="bg-emerald-950/50 text-emerald-300 border border-emerald-800/50 px-2 py-0.5 rounded-md">
+                      <span
+                        key={i}
+                        className={`px-2 py-0.5 rounded-md border ${
+                          isDark
+                            ? 'bg-emerald-950/50 text-emerald-300 border-emerald-800/50'
+                            : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        }`}
+                      >
                         ✓ {k}
                       </span>
                     ))}
@@ -560,14 +718,27 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
                 </div>
 
                 {/* Skill Gaps */}
-                <div className="bg-[#0a0d14]/70 p-3.5 rounded-xl border border-slate-800/70">
-                  <div className="text-slate-400 font-semibold mb-2 flex items-center justify-between">
-                    <span>Detected Skill Gaps ({resume_report.skill_gaps?.missing?.length || 0}):</span>
-                    <span className="text-rose-400 font-normal">Action Required</span>
+                <div
+                  className={`p-3.5 rounded-xl border ${
+                    isDark ? 'bg-[#0a0d14]/70 border-slate-800/70' : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className="font-semibold mb-2 flex items-center justify-between">
+                    <span className={isDark ? 'text-slate-400' : 'text-slate-600'}>
+                      Detected Skill Gaps ({resume_report.skill_gaps?.missing?.length || 0}):
+                    </span>
+                    <span className="text-rose-500 font-normal">Action Required</span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(resume_report.skill_gaps?.missing || []).map((k, i) => (
-                      <span key={i} className="bg-rose-950/50 text-rose-300 border border-rose-800/50 px-2 py-0.5 rounded-md">
+                      <span
+                        key={i}
+                        className={`px-2 py-0.5 rounded-md border ${
+                          isDark
+                            ? 'bg-rose-950/50 text-rose-300 border-rose-800/50'
+                            : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}
+                      >
                         ✗ {k}
                       </span>
                     ))}
@@ -576,8 +747,12 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
 
                 {/* Suggestions */}
                 <div>
-                  <div className="text-slate-400 font-semibold mb-1.5">Actionable ATS Suggestions:</div>
-                  <ul className="list-disc list-inside text-slate-300 space-y-1 pl-1">
+                  <div className={`font-semibold mb-1.5 ${isDark ? 'text-slate-400' : 'text-slate-700'}`}>
+                    Actionable ATS Suggestions:
+                  </div>
+                  <ul className={`list-disc list-inside space-y-1 pl-1 ${
+                    isDark ? 'text-slate-300' : 'text-slate-600'
+                  }`}>
                     {(resume_report.suggestions || []).map((s, i) => (
                       <li key={i}>{s}</li>
                     ))}
@@ -585,29 +760,47 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
                 </div>
               </div>
             ) : (
-              <div className="text-slate-500 text-xs italic py-6 text-center">
+              <div className={`text-xs italic py-6 text-center ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                 Module not completed yet. Click &quot;Run Analysis&quot; to scan candidate resume against target JD.
               </div>
             )}
           </div>
 
           {/* 📝 Module 2: Aptitude Test Report */}
-          <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+          <div
+            className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+              isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+            }`}
+          >
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b ${
+                isDark ? 'border-slate-800/80' : 'border-slate-100'
+              }`}
+            >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="p-1.5 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                  <span className={`p-1.5 rounded-lg border ${
+                    isDark ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-emerald-50 text-emerald-600 border-emerald-200'
+                  }`}>
                     <BrainCircuit className="w-4 h-4" />
                   </span>
-                  <h3 className="text-base font-bold text-white">2. Aptitude & Technical Assessment</h3>
+                  <h3 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    2. Aptitude & Technical Assessment
+                  </h3>
                 </div>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                   Tests analytical, logical, verbal, and technical problem solving
                 </p>
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="px-3 py-1 rounded-xl text-xs font-bold bg-emerald-950/60 text-emerald-300 border border-emerald-800/60">
+                <span
+                  className={`px-3 py-1 rounded-xl text-xs font-bold border ${
+                    isDark
+                      ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/60'
+                      : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  }`}
+                >
                   {aptitude_report ? `${aptitude_report.total_score}% Score` : 'Pending'}
                 </span>
                 <button
@@ -624,15 +817,21 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
             {aptitude_report ? (
               <div className="space-y-4 pt-4 text-xs">
                 {/* Section breakdown bars */}
-                <div className="bg-[#0a0d14]/70 p-3.5 rounded-xl border border-slate-800/70 space-y-2.5">
-                  <div className="text-slate-400 font-semibold mb-1">Section-wise Breakdown:</div>
+                <div
+                  className={`p-3.5 rounded-xl border space-y-2.5 ${
+                    isDark ? 'bg-[#0a0d14]/70 border-slate-800/70' : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className={`font-semibold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Section-wise Breakdown:
+                  </div>
                   {Object.entries(aptitude_report.section_scores || {}).map(([sec, val]) => (
                     <div key={sec} className="space-y-1">
                       <div className="flex justify-between items-center text-[11px]">
-                        <span className="capitalize text-slate-300">{sec}</span>
-                        <span className="font-bold text-emerald-400">{val}%</span>
+                        <span className={`capitalize ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>{sec}</span>
+                        <span className="font-bold text-emerald-500">{val}%</span>
                       </div>
-                      <div className="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
                         <div
                           className="h-full bg-gradient-to-r from-emerald-500 to-cyan-500 rounded-full transition-all duration-500"
                           style={{ width: `${val}%` }}
@@ -644,10 +843,19 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <div className="text-slate-400 font-semibold mb-1.5">Key Strengths:</div>
+                    <div className={`font-semibold mb-1.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Key Strengths:
+                    </div>
                     <div className="flex flex-wrap gap-1">
                       {(aptitude_report.strengths || []).map((s, i) => (
-                        <span key={i} className="bg-emerald-950/60 text-emerald-300 border border-emerald-800/50 px-2 py-0.5 rounded text-[11px]">
+                        <span
+                          key={i}
+                          className={`px-2 py-0.5 rounded text-[11px] border ${
+                            isDark
+                              ? 'bg-emerald-950/60 text-emerald-300 border-emerald-800/50'
+                              : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                          }`}
+                        >
                           ★ {s}
                         </span>
                       ))}
@@ -655,10 +863,19 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
                   </div>
 
                   <div>
-                    <div className="text-slate-400 font-semibold mb-1.5">Identified Weaknesses:</div>
+                    <div className={`font-semibold mb-1.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Identified Weaknesses:
+                    </div>
                     <div className="flex flex-wrap gap-1">
                       {(aptitude_report.weaknesses || []).map((w, i) => (
-                        <span key={i} className="bg-amber-950/60 text-amber-300 border border-amber-800/50 px-2 py-0.5 rounded text-[11px]">
+                        <span
+                          key={i}
+                          className={`px-2 py-0.5 rounded text-[11px] border ${
+                            isDark
+                              ? 'bg-amber-950/60 text-amber-300 border-amber-800/50'
+                              : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}
+                        >
                           ⚠️ {w}
                         </span>
                       ))}
@@ -667,29 +884,47 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
                 </div>
               </div>
             ) : (
-              <div className="text-slate-500 text-xs italic py-6 text-center">
+              <div className={`text-xs italic py-6 text-center ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                 Module not completed yet. Click &quot;Simulate Test&quot; to test quantitative and technical abilities.
               </div>
             )}
           </div>
 
           {/* 🎙️ Module 3: Mock Interview Report */}
-          <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
+          <div
+            className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+              isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+            }`}
+          >
+            <div
+              className={`flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b ${
+                isDark ? 'border-slate-800/80' : 'border-slate-100'
+              }`}
+            >
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="p-1.5 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
+                  <span className={`p-1.5 rounded-lg border ${
+                    isDark ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-purple-50 text-purple-600 border-purple-200'
+                  }`}>
                     <Mic className="w-4 h-4" />
                   </span>
-                  <h3 className="text-base font-bold text-white">3. AI Mock Interview & Communication</h3>
+                  <h3 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                    3. AI Mock Interview & Communication
+                  </h3>
                 </div>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                   Evaluates technical articulation, STAR responses, and confidence
                 </p>
               </div>
 
               <div className="flex items-center gap-3">
-                <span className="px-3 py-1 rounded-xl text-xs font-bold bg-purple-950/60 text-purple-300 border border-purple-800/60">
+                <span
+                  className={`px-3 py-1 rounded-xl text-xs font-bold border ${
+                    isDark
+                      ? 'bg-purple-950/60 text-purple-300 border-purple-800/60'
+                      : 'bg-purple-50 text-purple-700 border-purple-200'
+                  }`}
+                >
                   {interview_report ? `${interview_report.total_score}% Score` : 'Pending'}
                 </span>
                 <button
@@ -707,28 +942,46 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
               <div className="space-y-4 pt-4 text-xs">
                 {/* 3 Dimension scores */}
                 <div className="grid grid-cols-3 gap-3 text-center">
-                  <div className="bg-[#0a0d14]/70 border border-slate-800/80 p-3 rounded-xl">
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Content</div>
-                    <div className="text-lg font-black text-purple-300 mt-0.5">{interview_report.content_score}%</div>
+                  <div className={`p-3 rounded-xl border ${
+                    isDark ? 'bg-[#0a0d14]/70 border-slate-800/80' : 'bg-slate-50 border-slate-200'
+                  }`}>
+                    <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Content</div>
+                    <div className="text-lg font-black text-purple-500 mt-0.5">{interview_report.content_score}%</div>
                   </div>
-                  <div className="bg-[#0a0d14]/70 border border-slate-800/80 p-3 rounded-xl">
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Communication</div>
-                    <div className="text-lg font-black text-purple-300 mt-0.5">{interview_report.communication_score}%</div>
+                  <div className={`p-3 rounded-xl border ${
+                    isDark ? 'bg-[#0a0d14]/70 border-slate-800/80' : 'bg-slate-50 border-slate-200'
+                  }`}>
+                    <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Communication</div>
+                    <div className="text-lg font-black text-purple-500 mt-0.5">{interview_report.communication_score}%</div>
                   </div>
-                  <div className="bg-[#0a0d14]/70 border border-slate-800/80 p-3 rounded-xl">
-                    <div className="text-[10px] text-slate-400 font-semibold uppercase tracking-wider">Delivery</div>
-                    <div className="text-lg font-black text-purple-300 mt-0.5">{interview_report.delivery_score}%</div>
+                  <div className={`p-3 rounded-xl border ${
+                    isDark ? 'bg-[#0a0d14]/70 border-slate-800/80' : 'bg-slate-50 border-slate-200'
+                  }`}>
+                    <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">Delivery</div>
+                    <div className="text-lg font-black text-purple-500 mt-0.5">{interview_report.delivery_score}%</div>
                   </div>
                 </div>
 
-                <div className="bg-[#0a0d14]/70 p-3.5 rounded-xl border border-slate-800/70">
-                  <div className="text-slate-400 font-semibold mb-1">Interviewer Feedback:</div>
-                  <p className="text-slate-300 italic leading-relaxed">&ldquo;{interview_report.feedback}&rdquo;</p>
+                <div
+                  className={`p-3.5 rounded-xl border ${
+                    isDark ? 'bg-[#0a0d14]/70 border-slate-800/70' : 'bg-slate-50 border-slate-200'
+                  }`}
+                >
+                  <div className={`font-semibold mb-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Interviewer Feedback:
+                  </div>
+                  <p className={`italic leading-relaxed ${isDark ? 'text-slate-300' : 'text-slate-700'}`}>
+                    &ldquo;{interview_report.feedback}&rdquo;
+                  </p>
                 </div>
 
                 <div>
-                  <div className="text-slate-400 font-semibold mb-1.5">Actionable Interview Suggestions:</div>
-                  <ul className="list-disc list-inside text-slate-300 space-y-1 pl-1">
+                  <div className={`font-semibold mb-1.5 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Actionable Interview Suggestions:
+                  </div>
+                  <ul className={`list-disc list-inside space-y-1 pl-1 ${
+                    isDark ? 'text-slate-300' : 'text-slate-600'
+                  }`}>
                     {(interview_report.suggestions || []).map((s, i) => (
                       <li key={i}>{s}</li>
                     ))}
@@ -736,7 +989,7 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
                 </div>
               </div>
             ) : (
-              <div className="text-slate-500 text-xs italic py-6 text-center">
+              <div className={`text-xs italic py-6 text-center ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                 Module not completed yet. Click &quot;Simulate Interview&quot; to practice behavioral and technical questions.
               </div>
             )}
@@ -744,17 +997,25 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
 
         </div>
 
-        {/* RIGHT COLUMN: AI Suggested Actions & Checklist (4 cols) (Matching Reference) */}
+        {/* RIGHT COLUMN: AI Suggested Actions & Checklist (4 cols) */}
         <div className="lg:col-span-4 space-y-6">
 
-          {/* AI Suggested Actions Card (Matching Reference Right Panel) */}
-          <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+          {/* AI Suggested Actions Card */}
+          <div
+            className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+              isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+            }`}
+          >
             <div className="flex items-center justify-between mb-5">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-cyan-400" />
-                <h3 className="text-base font-bold text-white">AI Suggested Actions</h3>
+                <Sparkles className="w-4 h-4 text-cyan-500" />
+                <h3 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                  AI Suggested Actions
+                </h3>
               </div>
-              <span className="text-[11px] font-semibold bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 px-2 py-0.5 rounded-full">
+              <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full border ${
+                isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/30' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+              }`}>
                 3 new
               </span>
             </div>
@@ -762,17 +1023,23 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
             <div className="space-y-3.5">
               
               {/* Action Item 1 */}
-              <div className="p-4 bg-[#0a0d14]/80 border border-slate-800 hover:border-cyan-500/40 rounded-xl transition duration-200 group">
-                <div className="flex items-center gap-2 text-cyan-400 text-xs font-bold mb-1">
+              <div
+                className={`p-4 rounded-xl border transition duration-200 group ${
+                  isDark
+                    ? 'bg-[#0a0d14]/80 border-slate-800 hover:border-cyan-500/40'
+                    : 'bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-slate-100/70'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-cyan-500 text-xs font-bold mb-1">
                   <FileText className="w-3.5 h-3.5" />
                   <span>Optimize Resume Keywords</span>
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
+                <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   AI detected potential improvements in your resume alignment for System Design & microservices.
                 </p>
                 <button
                   onClick={handleRunResumeAnalysis}
-                  className="mt-3 text-xs font-semibold text-cyan-400 hover:text-cyan-300 flex items-center gap-1 group-hover:translate-x-1 transition duration-150"
+                  className="mt-3 text-xs font-semibold text-cyan-500 hover:text-cyan-600 flex items-center gap-1 group-hover:translate-x-1 transition duration-150"
                 >
                   <span>Apply Now</span>
                   <ArrowRight className="w-3 h-3" />
@@ -780,17 +1047,23 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
               </div>
 
               {/* Action Item 2 */}
-              <div className="p-4 bg-[#0a0d14]/80 border border-slate-800 hover:border-emerald-500/40 rounded-xl transition duration-200 group">
-                <div className="flex items-center gap-2 text-emerald-400 text-xs font-bold mb-1">
+              <div
+                className={`p-4 rounded-xl border transition duration-200 group ${
+                  isDark
+                    ? 'bg-[#0a0d14]/80 border-slate-800 hover:border-emerald-500/40'
+                    : 'bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-slate-100/70'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-emerald-500 text-xs font-bold mb-1">
                   <BrainCircuit className="w-3.5 h-3.5" />
                   <span>Practice Verbal Ability Test</span>
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
+                <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   Complete a 15-minute speed drill on sentence correction and critical reading comprehension.
                 </p>
                 <button
                   onClick={handleSimulateAptitude}
-                  className="mt-3 text-xs font-semibold text-emerald-400 hover:text-emerald-300 flex items-center gap-1 group-hover:translate-x-1 transition duration-150"
+                  className="mt-3 text-xs font-semibold text-emerald-500 hover:text-emerald-600 flex items-center gap-1 group-hover:translate-x-1 transition duration-150"
                 >
                   <span>Start Practice</span>
                   <ArrowRight className="w-3 h-3" />
@@ -798,17 +1071,23 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
               </div>
 
               {/* Action Item 3 */}
-              <div className="p-4 bg-[#0a0d14]/80 border border-slate-800 hover:border-purple-500/40 rounded-xl transition duration-200 group">
-                <div className="flex items-center gap-2 text-purple-400 text-xs font-bold mb-1">
+              <div
+                className={`p-4 rounded-xl border transition duration-200 group ${
+                  isDark
+                    ? 'bg-[#0a0d14]/80 border-slate-800 hover:border-purple-500/40'
+                    : 'bg-slate-50 border-slate-200 hover:border-slate-300 hover:bg-slate-100/70'
+                }`}
+              >
+                <div className="flex items-center gap-2 text-purple-500 text-xs font-bold mb-1">
                   <Mic className="w-3.5 h-3.5" />
                   <span>Technical STAR Mock</span>
                 </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
+                <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
                   Practice explaining distributed database trade-offs with the AI interviewer coach.
                 </p>
                 <button
                   onClick={handleSimulateInterview}
-                  className="mt-3 text-xs font-semibold text-purple-400 hover:text-purple-300 flex items-center gap-1 group-hover:translate-x-1 transition duration-150"
+                  className="mt-3 text-xs font-semibold text-purple-500 hover:text-purple-600 flex items-center gap-1 group-hover:translate-x-1 transition duration-150"
                 >
                   <span>Schedule Mock</span>
                   <ArrowRight className="w-3 h-3" />
@@ -819,43 +1098,65 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
           </div>
 
           {/* Placement Readiness Checklist */}
-          <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative">
-            <h3 className="text-base font-bold text-white mb-4 flex items-center gap-2">
-              <ShieldCheck className="w-4 h-4 text-emerald-400" />
+          <div
+            className={`rounded-2xl p-6 shadow-xl relative border transition ${
+              isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+            }`}
+          >
+            <h3 className={`text-base font-bold mb-4 flex items-center gap-2 ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <ShieldCheck className="w-4 h-4 text-emerald-500" />
               Placement Readiness Checklist
             </h3>
 
             <div className="space-y-3 text-xs">
-              <div className="flex items-center justify-between p-2.5 bg-[#0a0d14]/70 rounded-xl border border-slate-800">
-                <span className="text-slate-300">Profile & Shared JD Configured</span>
-                <span className="text-emerald-400 font-bold flex items-center gap-1">
+              <div
+                className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                  isDark ? 'bg-[#0a0d14]/70 border-slate-800' : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>Profile & Shared JD Configured</span>
+                <span className="text-emerald-500 font-bold flex items-center gap-1">
                   <CheckCircle className="w-3.5 h-3.5" /> Done
                 </span>
               </div>
 
-              <div className="flex items-center justify-between p-2.5 bg-[#0a0d14]/70 rounded-xl border border-slate-800">
-                <span className="text-slate-300">Resume ATS Scanned</span>
-                <span className={resume_report ? "text-emerald-400 font-bold flex items-center gap-1" : "text-amber-400"}>
+              <div
+                className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                  isDark ? 'bg-[#0a0d14]/70 border-slate-800' : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>Resume ATS Scanned</span>
+                <span className={resume_report ? "text-emerald-500 font-bold flex items-center gap-1" : "text-amber-500"}>
                   {resume_report ? <><CheckCircle className="w-3.5 h-3.5" /> 88% Match</> : 'Pending'}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between p-2.5 bg-[#0a0d14]/70 rounded-xl border border-slate-800">
-                <span className="text-slate-300">Aptitude Test Completed</span>
-                <span className={aptitude_report ? "text-emerald-400 font-bold flex items-center gap-1" : "text-amber-400"}>
+              <div
+                className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                  isDark ? 'bg-[#0a0d14]/70 border-slate-800' : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>Aptitude Test Completed</span>
+                <span className={aptitude_report ? "text-emerald-500 font-bold flex items-center gap-1" : "text-amber-500"}>
                   {aptitude_report ? <><CheckCircle className="w-3.5 h-3.5" /> 86% Score</> : 'Pending'}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between p-2.5 bg-[#0a0d14]/70 rounded-xl border border-slate-800">
-                <span className="text-slate-300">AI Mock Interview</span>
-                <span className={interview_report ? "text-emerald-400 font-bold flex items-center gap-1" : "text-amber-400"}>
+              <div
+                className={`flex items-center justify-between p-2.5 rounded-xl border ${
+                  isDark ? 'bg-[#0a0d14]/70 border-slate-800' : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <span className={isDark ? 'text-slate-300' : 'text-slate-700'}>AI Mock Interview</span>
+                <span className={interview_report ? "text-emerald-500 font-bold flex items-center gap-1" : "text-amber-500"}>
                   {interview_report ? <><CheckCircle className="w-3.5 h-3.5" /> 85% Score</> : 'Pending'}
                 </span>
               </div>
             </div>
 
-            <div className="mt-5 pt-4 border-t border-slate-800/80 text-[11px] text-slate-500 text-center">
+            <div className={`mt-5 pt-4 border-t text-[11px] text-center ${
+              isDark ? 'border-slate-800/80 text-slate-500' : 'border-slate-100 text-slate-400'
+            }`}>
               Session ID: 1 • Anchored to Shared Candidate Input
             </div>
           </div>
@@ -867,4 +1168,3 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
     </div>
   );
 }
-

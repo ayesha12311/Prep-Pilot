@@ -1,9 +1,8 @@
 import React, { useState } from 'react';
 import { api } from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
 import {
   User,
-  Mail,
-  Phone,
   GraduationCap,
   Briefcase,
   Code2,
@@ -54,6 +53,8 @@ const DEFAULT_PROFILE = {
 };
 
 export default function ProfileSetup({ onProfileComplete, onCancel }) {
+  const { isDark } = useTheme();
+
   // Load saved profile or fallback to defaults
   const [profile, setProfile] = useState(() => {
     try {
@@ -221,19 +222,25 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
   return (
     <div className="max-w-5xl mx-auto px-4 py-8 space-y-8 animate-fadeIn">
       {/* Top Header & Breadcrumbs */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-800/80">
+      <div className={`flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b ${
+        isDark ? 'border-slate-800/80' : 'border-slate-200'
+      }`}>
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${
+              isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+            }`}>
               <Sparkles className="w-3 h-3" />
               Member 2 • Candidate Profile
             </span>
-            <span className="text-xs text-slate-500 font-mono">Shared Evaluation Engine</span>
+            <span className={`text-xs font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+              Shared Evaluation Engine
+            </span>
           </div>
-          <h1 className="text-3xl font-extrabold text-white tracking-tight">
+          <h1 className={`text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
             Candidate Profile & Placement Target
           </h1>
-          <p className="text-slate-400 text-sm mt-1 max-w-2xl">
+          <p className={`text-sm mt-1 max-w-2xl ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
             Configure your candidate background, skills, target role, and job description. These shared inputs power ATS analysis, personalized aptitude questions, and the AI mock interview.
           </p>
         </div>
@@ -242,16 +249,24 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
           <button
             type="button"
             onClick={handleLoadSampleData}
-            className="px-3.5 py-2 text-xs font-semibold text-slate-300 bg-slate-800/80 hover:bg-slate-700/80 hover:text-white border border-slate-700/80 rounded-xl transition duration-150 flex items-center gap-1.5 shadow-sm"
+            className={`px-3.5 py-2 text-xs font-semibold rounded-xl transition duration-150 flex items-center gap-1.5 border ${
+              isDark
+                ? 'text-slate-300 bg-slate-800/80 hover:bg-slate-700/80 hover:text-white border-slate-700/80'
+                : 'text-slate-700 bg-white hover:bg-slate-50 hover:text-slate-900 border-slate-300 shadow-2xs'
+            }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
+            <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
             Load Sample Profile
           </button>
           {onCancel && (
             <button
               type="button"
               onClick={onCancel}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-400 hover:text-white border border-slate-800 hover:border-slate-700 rounded-xl transition flex items-center gap-1"
+              className={`px-3.5 py-2 text-xs font-semibold rounded-xl transition flex items-center gap-1 border ${
+                isDark
+                  ? 'text-slate-400 hover:text-white border-slate-800 hover:border-slate-700'
+                  : 'text-slate-600 hover:text-slate-900 border-slate-200 hover:bg-slate-50'
+              }`}
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Cancel
@@ -270,9 +285,9 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
           }`}
         >
           {statusMessage.type === 'success' ? (
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
           ) : (
-            <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+            <AlertCircle className="w-5 h-5 text-rose-500 shrink-0 mt-0.5" />
           )}
           <div className="flex-1">
             <span className="font-semibold">{statusMessage.type === 'success' ? 'Success: ' : 'Error: '}</span>
@@ -291,69 +306,99 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
       <form onSubmit={handleSubmit} className="space-y-8">
         
         {/* SECTION 1: Personal Information */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        <div
+          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+            isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+          }`}
+        >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-cyan-500"></div>
           <div className="flex items-center gap-2 mb-6">
-            <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+            <div className={`p-2 rounded-lg border ${
+              isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+            }`}>
               <User className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">1. Personal Information</h2>
-              <p className="text-xs text-slate-400">Basic contact details for recruiter matching & placement verification</p>
+              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                1. Personal Information
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Basic contact details for recruiter matching & placement verification
+              </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Candidate Full Name <span className="text-rose-400">*</span>
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
+                Candidate Full Name <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 value={profile.fullName}
                 onChange={(e) => handleChange('fullName', e.target.value)}
                 placeholder="e.g. Alex Morgan"
-                className={`w-full bg-[#0a0d14] border ${
-                  errors.fullName ? 'border-rose-500' : 'border-slate-800'
-                } rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition`}
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  errors.fullName ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
+                } ${
+                  isDark
+                    ? 'bg-[#0a0d14] text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white'
+                } border`}
               />
-              {errors.fullName && <p className="text-rose-400 text-xs mt-1.5">{errors.fullName}</p>}
+              {errors.fullName && <p className="text-rose-500 text-xs mt-1.5">{errors.fullName}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Email Address <span className="text-rose-400">*</span>
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
+                Email Address <span className="text-rose-500">*</span>
               </label>
               <input
                 type="email"
                 value={profile.email}
                 onChange={(e) => handleChange('email', e.target.value)}
                 placeholder="alex.morgan@university.edu"
-                className={`w-full bg-[#0a0d14] border ${
-                  errors.email ? 'border-rose-500' : 'border-slate-800'
-                } rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition`}
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  errors.email ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
+                } ${
+                  isDark
+                    ? 'bg-[#0a0d14] text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white'
+                } border`}
               />
-              {errors.email && <p className="text-rose-400 text-xs mt-1.5">{errors.email}</p>}
+              {errors.email && <p className="text-rose-500 text-xs mt-1.5">{errors.email}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Phone Number <span className="text-rose-400">*</span>
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
+                Phone Number <span className="text-rose-500">*</span>
               </label>
               <input
                 type="tel"
                 value={profile.phone}
                 onChange={(e) => handleChange('phone', e.target.value)}
                 placeholder="+1 (555) 000-0000"
-                className={`w-full bg-[#0a0d14] border ${
-                  errors.phone ? 'border-rose-500' : 'border-slate-800'
-                } rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition`}
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  errors.phone ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
+                } ${
+                  isDark
+                    ? 'bg-[#0a0d14] text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white'
+                } border`}
               />
-              {errors.phone && <p className="text-rose-400 text-xs mt-1.5">{errors.phone}</p>}
+              {errors.phone && <p className="text-rose-500 text-xs mt-1.5">{errors.phone}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 Current Location / Campus
               </label>
               <input
@@ -361,44 +406,66 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.location}
                 onChange={(e) => handleChange('location', e.target.value)}
                 placeholder="e.g. San Francisco, CA"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                }`}
               />
             </div>
           </div>
         </div>
 
         {/* SECTION 2: Academic & Education */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        <div
+          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+            isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+          }`}
+        >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-indigo-500"></div>
           <div className="flex items-center gap-2 mb-6">
-            <div className="p-2 rounded-lg bg-indigo-500/10 text-indigo-400 border border-indigo-500/20">
+            <div className={`p-2 rounded-lg border ${
+              isDark ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+            }`}>
               <GraduationCap className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">2. Academic & Education</h2>
-              <p className="text-xs text-slate-400">Institutional background used for campus recruitment qualification</p>
+              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                2. Academic & Education
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Institutional background used for campus recruitment qualification
+              </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Degree & Major <span className="text-rose-400">*</span>
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
+                Degree & Major <span className="text-rose-500">*</span>
               </label>
               <input
                 type="text"
                 value={profile.degree}
                 onChange={(e) => handleChange('degree', e.target.value)}
                 placeholder="e.g. B.Tech in Computer Science & Engineering"
-                className={`w-full bg-[#0a0d14] border ${
-                  errors.degree ? 'border-rose-500' : 'border-slate-800'
-                } rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition`}
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  errors.degree ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
+                } ${
+                  isDark
+                    ? 'bg-[#0a0d14] text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white'
+                } border`}
               />
-              {errors.degree && <p className="text-rose-400 text-xs mt-1.5">{errors.degree}</p>}
+              {errors.degree && <p className="text-rose-500 text-xs mt-1.5">{errors.degree}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 University / College Name
               </label>
               <input
@@ -406,12 +473,18 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.institution}
                 onChange={(e) => handleChange('institution', e.target.value)}
                 placeholder="e.g. State Institute of Technology"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                }`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 Graduation Year
               </label>
               <input
@@ -419,12 +492,18 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.gradYear}
                 onChange={(e) => handleChange('gradYear', e.target.value)}
                 placeholder="2026"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                }`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 CGPA / Academic Score
               </label>
               <input
@@ -432,48 +511,70 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.gpa}
                 onChange={(e) => handleChange('gpa', e.target.value)}
                 placeholder="e.g. 8.9 / 10 or 3.8 / 4.0"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                }`}
               />
             </div>
           </div>
         </div>
 
         {/* SECTION 3: Target Role & Placement Preferences */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        <div
+          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+            isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+          }`}
+        >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-purple-500"></div>
           <div className="flex items-center gap-2 mb-6">
-            <div className="p-2 rounded-lg bg-purple-500/10 text-purple-400 border border-purple-500/20">
+            <div className={`p-2 rounded-lg border ${
+              isDark ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-purple-50 text-purple-700 border-purple-200'
+            }`}>
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">3. Target Role & Career Preferences</h2>
-              <p className="text-xs text-slate-400">Determines the benchmark standards for aptitude difficulty and mock interview topics</p>
+              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                3. Target Role & Career Preferences
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Determines the benchmark standards for aptitude difficulty and mock interview topics
+              </p>
             </div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
-                Target Role <span className="text-rose-400">*</span>
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
+                Target Role <span className="text-rose-500">*</span>
               </label>
               <select
                 value={profile.targetRole}
                 onChange={(e) => handleChange('targetRole', e.target.value)}
-                className={`w-full bg-[#0a0d14] border ${
-                  errors.targetRole ? 'border-rose-500' : 'border-slate-800'
-                } rounded-xl px-4 py-2.5 text-sm text-slate-100 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition`}
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  errors.targetRole ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
+                } ${
+                  isDark
+                    ? 'bg-[#0a0d14] text-slate-100'
+                    : 'bg-slate-50 text-slate-900 focus:bg-white'
+                } border`}
               >
                 {TARGET_ROLE_OPTIONS.map(role => (
-                  <option key={role} value={role} className="bg-slate-900 text-slate-100">
+                  <option key={role} value={role} className={isDark ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'}>
                     {role}
                   </option>
                 ))}
               </select>
-              {errors.targetRole && <p className="text-rose-400 text-xs mt-1.5">{errors.targetRole}</p>}
+              {errors.targetRole && <p className="text-rose-500 text-xs mt-1.5">{errors.targetRole}</p>}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 Experience Bracket
               </label>
               <input
@@ -481,12 +582,18 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.experienceLevel}
                 onChange={(e) => handleChange('experienceLevel', e.target.value)}
                 placeholder="e.g. Fresher (0-1 Years)"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                }`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 Target Company Types
               </label>
               <input
@@ -494,12 +601,18 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.companyPreference}
                 onChange={(e) => handleChange('companyPreference', e.target.value)}
                 placeholder="e.g. Tier-1 Tech, FinTech, Global Consulting"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                }`}
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 Preferred Work Mode & Locations
               </label>
               <input
@@ -507,22 +620,36 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.preferredLocation}
                 onChange={(e) => handleChange('preferredLocation', e.target.value)}
                 placeholder="e.g. Hybrid (Bengaluru, Hyderabad, Remote)"
-                className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  isDark
+                    ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                }`}
               />
             </div>
           </div>
         </div>
 
         {/* SECTION 4: Technical Skills Management */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        <div
+          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+            isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+          }`}
+        >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-500"></div>
           <div className="flex items-center gap-2 mb-6">
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+            <div className={`p-2 rounded-lg border ${
+              isDark ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            }`}>
               <Code2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">4. Technical Skills & Competencies</h2>
-              <p className="text-xs text-slate-400">Add programming languages, frameworks, databases, and domain specializations</p>
+              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                4. Technical Skills & Competencies
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Add programming languages, frameworks, databases, and domain specializations
+              </p>
             </div>
           </div>
 
@@ -541,36 +668,50 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                     }
                   }}
                   placeholder="Type a skill (e.g. Next.js, Redis, Docker) and press Enter or Add..."
-                  className="w-full bg-[#0a0d14] border border-slate-800 rounded-xl px-4 py-2.5 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition"
+                  className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                    isDark
+                      ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
+                      : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
+                  }`}
                 />
               </div>
               <button
                 type="button"
                 onClick={() => handleAddSkill()}
-                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5"
+                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow"
               >
                 <Plus className="w-4 h-4" />
                 Add Skill
               </button>
             </div>
 
-            {errors.skills && <p className="text-rose-400 text-xs">{errors.skills}</p>}
+            {errors.skills && <p className="text-rose-500 text-xs">{errors.skills}</p>}
 
             {/* Current Active Skills Chips */}
-            <div className="p-4 bg-[#0a0d14]/70 border border-slate-800 rounded-xl min-h-[56px] flex flex-wrap gap-2 items-center">
+            <div
+              className={`p-4 rounded-xl min-h-[56px] flex flex-wrap gap-2 items-center border ${
+                isDark ? 'bg-[#0a0d14]/70 border-slate-800' : 'bg-slate-50 border-slate-200'
+              }`}
+            >
               {profile.skills.length === 0 ? (
-                <span className="text-xs text-slate-500 italic">No skills added yet. Use the input above or suggestions below.</span>
+                <span className={`text-xs italic ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                  No skills added yet. Use the input above or suggestions below.
+                </span>
               ) : (
                 profile.skills.map(skill => (
                   <span
                     key={skill}
-                    className="inline-flex items-center gap-1.5 px-3 py-1 bg-indigo-950/60 text-indigo-300 border border-indigo-500/40 rounded-lg text-xs font-medium hover:border-indigo-400 transition"
+                    className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-medium border transition ${
+                      isDark
+                        ? 'bg-indigo-950/60 text-indigo-300 border-indigo-500/40 hover:border-indigo-400'
+                        : 'bg-indigo-50 text-indigo-700 border-indigo-200 font-semibold hover:border-indigo-300'
+                    }`}
                   >
                     <span>{skill}</span>
                     <button
                       type="button"
                       onClick={() => handleRemoveSkill(skill)}
-                      className="hover:text-rose-400 p-0.5 rounded focus:outline-none"
+                      className="hover:text-rose-500 p-0.5 rounded focus:outline-none"
                     >
                       <X className="w-3 h-3" />
                     </button>
@@ -581,7 +722,9 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
             {/* Suggested Quick Add Chips */}
             <div>
-              <span className="text-[11px] uppercase tracking-wider font-semibold text-slate-500 block mb-2">
+              <span className={`text-[11px] uppercase tracking-wider font-semibold block mb-2 ${
+                isDark ? 'text-slate-500' : 'text-slate-500'
+              }`}>
                 Popular Placement Skills (Click to add):
               </span>
               <div className="flex flex-wrap gap-1.5">
@@ -590,9 +733,13 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                     key={s}
                     type="button"
                     onClick={() => handleAddSkill(s)}
-                    className="px-2.5 py-1 text-xs bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-cyan-300 border border-slate-800 rounded-lg transition duration-150 flex items-center gap-1"
+                    className={`px-2.5 py-1 text-xs rounded-lg transition duration-150 flex items-center gap-1 border ${
+                      isDark
+                        ? 'bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-cyan-300 border-slate-800'
+                        : 'bg-white hover:bg-slate-100 text-slate-600 hover:text-cyan-700 border-slate-200 shadow-2xs'
+                    }`}
                   >
-                    <Plus className="w-3 h-3 text-slate-500" />
+                    <Plus className={`w-3 h-3 ${isDark ? 'text-slate-500' : 'text-slate-400'}`} />
                     {s}
                   </button>
                 ))}
@@ -601,16 +748,24 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
           </div>
         </div>
 
-        {/* SECTION 5: Shared Resume & Target Job Description (Shared Input) */}
-        <div className="bg-[#111625]/90 border border-slate-800/90 rounded-2xl p-6 shadow-xl relative overflow-hidden">
+        {/* SECTION 5: Shared Resume & Target Job Description */}
+        <div
+          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+            isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
+          }`}
+        >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-cyan-500"></div>
           <div className="flex items-center gap-2 mb-6">
-            <div className="p-2 rounded-lg bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+            <div className={`p-2 rounded-lg border ${
+              isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
+            }`}>
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-white">5. Shared Resume & Job Description (JD)</h2>
-              <p className="text-xs text-slate-400">
+              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                5. Shared Resume & Job Description (JD)
+              </h2>
+              <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
                 The single source of truth for the platform. ATS scoring and AI interview questions are directly anchored to this JD.
               </p>
             </div>
@@ -619,10 +774,18 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
           <div className="space-y-6">
             {/* Resume Upload Box */}
             <div>
-              <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+                isDark ? 'text-slate-300' : 'text-slate-700'
+              }`}>
                 Upload Candidate Resume (PDF / DOCX)
               </label>
-              <div className="border-2 border-dashed border-slate-700/80 hover:border-cyan-500/60 rounded-2xl p-6 bg-[#0a0d14]/60 transition text-center group cursor-pointer relative">
+              <div
+                className={`border-2 border-dashed rounded-2xl p-6 transition text-center group cursor-pointer relative ${
+                  isDark
+                    ? 'border-slate-700/80 hover:border-cyan-500/60 bg-[#0a0d14]/60'
+                    : 'border-slate-300 hover:border-cyan-500/70 bg-slate-50/80 hover:bg-slate-100/60'
+                }`}
+              >
                 <input
                   type="file"
                   accept=".pdf,.docx,.doc"
@@ -630,20 +793,24 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                   className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
                 />
                 <div className="flex flex-col items-center justify-center space-y-2">
-                  <div className="p-3 bg-cyan-500/10 text-cyan-400 rounded-full border border-cyan-500/20 group-hover:scale-110 transition duration-200">
+                  <div className={`p-3 rounded-full border group-hover:scale-110 transition duration-200 ${
+                    isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-600 border-cyan-200'
+                  }`}>
                     <UploadCloud className="w-6 h-6" />
                   </div>
-                  <div className="text-sm font-semibold text-slate-200">
+                  <div className={`text-sm font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                     {profile.resumeFileName ? (
-                      <span className="text-cyan-400 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400 inline" />
+                      <span className="text-cyan-500 flex items-center gap-1.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 inline" />
                         Selected: {profile.resumeFileName}
                       </span>
                     ) : (
                       <span>Click or drag and drop your resume file here</span>
                     )}
                   </div>
-                  <p className="text-xs text-slate-500">Supported formats: PDF, DOCX (Max 10MB)</p>
+                  <p className={`text-xs ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
+                    Supported formats: PDF, DOCX (Max 10MB)
+                  </p>
                 </div>
               </div>
             </div>
@@ -651,10 +818,12 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             {/* Pasted Target Job Description */}
             <div>
               <div className="flex justify-between items-center mb-2">
-                <label className="block text-xs font-semibold text-slate-300 uppercase tracking-wider">
-                  Pasted Target Job Description (JD) <span className="text-rose-400">*</span>
+                <label className={`block text-xs font-semibold uppercase tracking-wider ${
+                  isDark ? 'text-slate-300' : 'text-slate-700'
+                }`}>
+                  Pasted Target Job Description (JD) <span className="text-rose-500">*</span>
                 </label>
-                <span className="text-xs text-slate-500 font-mono">
+                <span className={`text-xs font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                   {profile.jobDescription.length} chars
                 </span>
               </div>
@@ -663,21 +832,29 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.jobDescription}
                 onChange={(e) => handleChange('jobDescription', e.target.value)}
                 placeholder="Paste the full job specification, roles & responsibilities, and required qualifications here..."
-                className={`w-full bg-[#0a0d14] border ${
-                  errors.jobDescription ? 'border-rose-500' : 'border-slate-800'
-                } rounded-xl px-4 py-3 text-sm text-slate-100 placeholder-slate-600 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition leading-relaxed`}
+                className={`w-full rounded-xl px-4 py-3 text-sm transition leading-relaxed focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  errors.jobDescription ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
+                } ${
+                  isDark
+                    ? 'bg-[#0a0d14] text-slate-100 placeholder-slate-600'
+                    : 'bg-slate-50 text-slate-900 placeholder-slate-400 focus:bg-white'
+                } border`}
               />
               {errors.jobDescription && (
-                <p className="text-rose-400 text-xs mt-1.5">{errors.jobDescription}</p>
+                <p className="text-rose-500 text-xs mt-1.5">{errors.jobDescription}</p>
               )}
             </div>
           </div>
         </div>
 
         {/* Form Actions Footer */}
-        <div className="sticky bottom-4 z-20 bg-[#111625]/95 backdrop-blur border border-slate-700/80 p-4 rounded-2xl shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <Sparkles className="w-4 h-4 text-cyan-400" />
+        <div
+          className={`sticky bottom-4 z-20 backdrop-blur p-4 rounded-2xl shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4 border transition ${
+            isDark ? 'bg-[#111625]/95 border-slate-700/80' : 'bg-white/95 border-slate-200'
+          }`}
+        >
+          <div className={`flex items-center gap-2 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+            <Sparkles className="w-4 h-4 text-cyan-500" />
             <span>Changes will immediately synchronize with the Candidate Dashboard.</span>
           </div>
 
@@ -687,7 +864,11 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 type="button"
                 onClick={onCancel}
                 disabled={loading}
-                className="flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl transition"
+                className={`flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold rounded-xl transition border ${
+                  isDark
+                    ? 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border-slate-700'
+                    : 'text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border-slate-300 shadow-2xs'
+                }`}
               >
                 Cancel
               </button>
@@ -708,4 +889,3 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
     </div>
   );
 }
-
