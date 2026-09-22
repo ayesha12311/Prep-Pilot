@@ -38,11 +38,22 @@ export const api = {
   },
 
   /** Run the full resume analysis pipeline */
-  async analyzeResume(sessionId = 1) {
-    const res = await fetch(`${API_BASE_URL}/resume/analyze/${sessionId}`, {
-      method: 'POST'
-    });
-    if (!res.ok) throw new Error((await res.json()).detail || 'Resume analysis failed');
+  async analyzeResume(sessionId = 1, file = null) {
+    const options = { method: 'POST' };
+    if (file) {
+      const formData = new FormData();
+      formData.append('file', file);
+      options.body = formData;
+    }
+    const res = await fetch(`${API_BASE_URL}/resume/analyze/${sessionId}`, options);
+    if (!res.ok) {
+      let detail = 'Resume analysis failed';
+      try {
+        const errData = await res.json();
+        if (errData.detail) detail = errData.detail;
+      } catch {}
+      throw new Error(detail);
+    }
     return res.json();
   },
 
@@ -76,6 +87,12 @@ export const api = {
   async getDashboard(sessionId = 1) {
     const res = await fetch(`${API_BASE_URL}/dashboard/${sessionId}`);
     if (!res.ok) throw new Error((await res.json()).detail || 'Dashboard fetch failed');
+    return res.json();
+  },
+
+  async getProfile(sessionId = 1) {
+    const res = await fetch(`${API_BASE_URL}/profile/${sessionId}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Profile fetch failed');
     return res.json();
   }
 };

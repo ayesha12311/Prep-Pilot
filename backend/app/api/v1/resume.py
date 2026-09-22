@@ -29,10 +29,11 @@ import hashlib
 from datetime import datetime
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.models.session import Session as CandidateSession
 from app.models.profile import CandidateProfile
 from app.models.resume_report import ResumeReport
 from app.schemas.resume import ResumeReportResponse, ResumeStatusResponse
@@ -40,6 +41,7 @@ from app.services.ats_service import ATSService
 from app.services.info_extractor import extract_all
 from app.services.jd_processor import process_jd
 from app.services.matching_engine import match_skills
+from app.services.resume_parser import parse_resume, ResumeParseError
 from app.services.resume_quality import check_resume_quality
 from app.services.section_detector import detect_sections
 from app.services.skillgap_service import SkillGapService
@@ -171,28 +173,59 @@ def get_resume_status(session_id: int, db: Session = Depends(get_db)):
 # POST /resume/analyze/{session_id}
 # ---------------------------------------------------------------------------
 @router.post("/analyze/{session_id}", response_model=ResumeReportResponse)
-def analyze_resume(session_id: int, db: Session = Depends(get_db)):
+async def analyze_resume(
+    session_id: int,
+    file: Optional[UploadFile] = File(None),
+    db: Session = Depends(get_db)
+):
     """
-    Run full resume analysis pipeline on the candidate's stored resume + JD.
-
-    Pipeline:
-        CandidateProfile.resume_text
-        → Text cleaning
-        → Section detection
-        → Structured extraction (skills, education, experience, projects, certs)
-
-        CandidateProfile.job_description
-        → JD processing (skill + keyword extraction)
-
-        Resume + JD
-        → Skill matching (matched / missing / under-represented)
-        → TF-IDF similarity
-        → ATS score with breakdown
-        → Quality checks
-        → Persist to ResumeReport
-        → Return structured report
+    Run full resume analysis pipeline on an uploaded resume file or on
+    the candidate's stored resume + JD.
     """
-    profile = _get_profile(session_id, db)
+    if file and file.filename:
+        content = await file.read()
+        try:
+            resume_text, detected_format = parse_resume(file.filename, content)
+        except ResumeParseError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            )
+
+        # Retrieve or create session & profile
+        session = db.query(CandidateSession).filter(CandidateSession.id == session_id).first()
+        if not session:
+            session = CandidateSession(id=session_id, user_id=1, session_token=f"demo-session-{session_id}")
+            db.add(session)
+            db.commit()
+            db.refresh(session)
+
+        profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == session.id).first()
+        if not profile:
+            profile = CandidateProfile(
+                session_id=session.id,
+                user_id=session.user_id,
+                target_role="Software Engineer",
+                job_description=(
+                    "We are seeking a Software Engineer skilled in Python, SQL, REST APIs, "
+                    "System Design, React, and Data Structures. The ideal candidate will design "
+                    "scalable microservices, collaborate across engineering teams, and deliver "
+                    "robust test-driven code."
+                ),
+                resume_filename=file.filename,
+                resume_text=resume_text,
+            )
+            db.add(profile)
+        else:
+            profile.resume_filename = file.filename
+            profile.resume_text = resume_text
+
+        # Invalidate existing report for previous resume
+        db.query(ResumeReport).filter(ResumeReport.session_id == session_id).delete()
+        db.commit()
+        db.refresh(profile)
+    else:
+        profile = _get_profile(session_id, db)
 
     # --- Validate required data: resume and JD must be persisted ---
     has_resume = bool(profile.resume_text and profile.resume_text.strip())

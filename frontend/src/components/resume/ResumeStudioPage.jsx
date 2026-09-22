@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   FileText,
   RotateCw,
@@ -38,11 +38,29 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
   const [report, setReport] = useState(null);
   const [status, setStatus] = useState(null);
   const [dashboardData, setDashboardData] = useState(null);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const fileInputRef = useRef(null);
   const [error, setError] = useState('');
   const [showJdModal, setShowJdModal] = useState(false);
   const [showDetailsSection, setShowDetailsSection] = useState(false);
   const [expandedMatched, setExpandedMatched] = useState(false);
   const [expandedMissing, setExpandedMissing] = useState(false);
+
+  // File selection handler
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+    if (!['.pdf', '.docx', '.doc'].includes(ext)) {
+      setError('Please select a valid resume document (.pdf or .docx).');
+      return;
+    }
+    setError('');
+    setSelectedFile(file);
+    if (state !== 'ready') {
+      setState('ready');
+    }
+  };
 
   // Load status, report, and dashboard metadata
   const loadData = useCallback(async () => {
@@ -51,8 +69,12 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
       setError('');
 
       // 1. Fetch Resume Status
-      const statusRes = await api.getResumeStatus(sessionId);
-      setStatus(statusRes);
+      try {
+        const statusRes = await api.getResumeStatus(sessionId);
+        setStatus(statusRes);
+      } catch (e) {
+        // Status check fallback
+      }
 
       // 2. Try fetching dashboard data for profile JD/role
       try {
@@ -60,13 +82,6 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
         setDashboardData(dash);
       } catch {
         // dashboard fetch optional
-      }
-
-      // Check completeness & resume presence
-      if (!statusRes.profile_complete || !statusRes.has_resume) {
-        setReport(null);
-        setState('incomplete');
-        return;
       }
 
       // 3. Try fetching existing resume report
@@ -91,11 +106,15 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
   }, [loadData]);
 
   const handleRunAnalysis = async () => {
+    if (!selectedFile && !status?.has_resume) {
+      setError('Please choose a resume file (.pdf or .docx) to analyze.');
+      return;
+    }
     try {
       setState('analyzing');
       setError('');
       setReport(null);
-      const r = await api.analyzeResume(sessionId);
+      const r = await api.analyzeResume(sessionId, selectedFile);
       setReport(r);
       setState('success');
     } catch (err) {
@@ -219,6 +238,15 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
   if (state === 'ready') {
     return (
       <div className="max-w-2xl mx-auto py-16 px-4">
+        {/* Hidden real file input */}
+        <input
+          type="file"
+          ref={fileInputRef}
+          accept=".pdf,.doc,.docx"
+          onChange={handleFileChange}
+          className="hidden"
+        />
+
         {/* Breadcrumb */}
         <div className="flex items-center space-x-2 text-xs text-theme-muted mb-6">
           <span>Prep-Pilot</span>
@@ -226,29 +254,79 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
           <span className="text-theme-primary font-semibold">Resume Analysis</span>
         </div>
 
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-8 text-center space-y-5 shadow-2xs">
-          <div className="w-14 h-14 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mx-auto text-emerald-500">
-            <CheckCircle2 className="w-7 h-7" />
+        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-8 text-center space-y-6 shadow-2xs">
+          <div className="w-14 h-14 rounded-2xl bg-[#2F6FE0]/10 border border-[#2F6FE0]/20 flex items-center justify-center mx-auto text-[#2F6FE0]">
+            <Sparkles className="w-7 h-7" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-theme-primary">Resume &amp; Target JD Ready</h2>
-            <p className="text-theme-secondary text-xs sm:text-sm max-w-md mx-auto mt-1.5">
+            <h2 className="text-lg font-bold text-theme-primary">Resume ATS Analysis Studio</h2>
+            <p className="text-theme-secondary text-xs sm:text-sm max-w-md mx-auto mt-1.5 leading-relaxed">
               Candidate profile is configured for <strong className="text-theme-primary">{targetRole}</strong>.
-              Ready to run ATS parsing and similarity analysis.
+              Select your resume to run deep keyword matching, gap extraction, and ATS readiness scoring against the target Job Description.
             </p>
-            {status?.resume_filename && (
-              <span className="inline-block mt-2 px-3 py-1 bg-theme-inner border border-theme-subtle rounded-md text-xs text-theme-muted">
-                File: {status.resume_filename}
-              </span>
-            )}
           </div>
-          <button
-            onClick={handleRunAnalysis}
-            className="px-6 py-2.5 bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] hover:opacity-95 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition inline-flex items-center space-x-2 cursor-pointer"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>Run Full ATS Analysis</span>
-          </button>
+
+          {/* Interactive File Selection Area */}
+          {selectedFile ? (
+            <div className="flex items-center justify-between p-4 bg-theme-inner border border-[#2F6FE0]/30 rounded-xl max-w-md mx-auto text-left shadow-2xs">
+              <div className="flex items-center space-x-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-[#2F6FE0]/15 flex items-center justify-center text-[#2F6FE0] flex-shrink-0">
+                  <FileText className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-theme-primary truncate">{selectedFile.name}</div>
+                  <div className="text-[11px] text-theme-muted">
+                    {(selectedFile.size / 1024).toFixed(1)} KB • Ready for analysis
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="text-xs text-[#2F6FE0] hover:underline font-semibold ml-3 flex-shrink-0 cursor-pointer"
+              >
+                Change
+              </button>
+            </div>
+          ) : (
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              className="p-6 border-2 border-dashed border-theme-subtle hover:border-[#2F6FE0]/60 rounded-2xl max-w-md mx-auto cursor-pointer transition text-center space-y-2.5 bg-theme-inner/30 hover:bg-theme-inner/60 group"
+            >
+              <div className="w-11 h-11 rounded-xl bg-[#2F6FE0]/10 flex items-center justify-center text-[#2F6FE0] mx-auto group-hover:scale-105 transition-transform">
+                <Upload className="w-5 h-5" />
+              </div>
+              <div>
+                <span className="text-xs font-bold text-theme-primary block">Click to choose a resume</span>
+                <p className="text-[11px] text-theme-muted mt-0.5">Supports PDF or DOCX format</p>
+              </div>
+              <span className="inline-block px-2.5 py-1 bg-theme-inner border border-theme-subtle rounded-md text-[11px] text-theme-muted font-medium">
+                No resume selected
+              </span>
+            </div>
+          )}
+
+          {error && (
+            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-xs max-w-md mx-auto">
+              {error}
+            </div>
+          )}
+
+          <div>
+            <button
+              type="button"
+              onClick={handleRunAnalysis}
+              disabled={!selectedFile && !status?.has_resume}
+              className={`px-6 py-2.5 font-semibold rounded-xl shadow-xs transition inline-flex items-center space-x-2 text-xs sm:text-sm ${
+                selectedFile || status?.has_resume
+                  ? 'bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] hover:opacity-95 text-white cursor-pointer'
+                  : 'bg-theme-inner text-theme-muted border border-theme-subtle cursor-not-allowed opacity-60'
+              }`}
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>Run Full ATS Analysis</span>
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -333,6 +411,15 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
 
   return (
     <div className="max-w-[1240px] mx-auto space-y-4 sm:space-y-5 pb-8">
+      {/* Hidden file input for Upload New Resume */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        accept=".pdf,.doc,.docx"
+        onChange={handleFileChange}
+        className="hidden"
+      />
+
       {/* ------------------------------------------------------------------- */}
       {/* 1. Breadcrumb + Upload New Resume */}
       {/* ------------------------------------------------------------------- */}
@@ -344,7 +431,8 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
         </div>
 
         <button
-          onClick={() => onNavigate('dashboard')}
+          type="button"
+          onClick={() => fileInputRef.current?.click()}
           className="self-start sm:self-auto px-3.5 py-1.5 bg-theme-surface hover:bg-theme-elevated text-theme-primary border border-theme-subtle rounded-xl text-xs font-semibold transition flex items-center space-x-2 shadow-2xs cursor-pointer"
         >
           <Upload className="w-3.5 h-3.5 text-theme-muted" />
