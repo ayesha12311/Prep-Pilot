@@ -41,7 +41,7 @@ class ResumeReportResponse(BaseModel):
     parsed_experience: Optional[List[Any]]             = []
     ats_score:         float                           = 0.0
     keyword_matches:   Optional[Dict[str, List[str]]]  = {}
-    skill_gaps:        Optional[Dict[str, List[str]]]  = {}
+    skill_gaps:        Optional[Dict[str, Any]]        = {}
     suggestions:       Optional[List[str]]             = []
     analyzed_at:       datetime
 

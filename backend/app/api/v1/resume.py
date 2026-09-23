@@ -310,12 +310,14 @@ async def analyze_resume(
     quality_issues = check_resume_quality(cleaned_resume, sections, resume_skills)
 
     # ===================================================================
-    # STEP 8 — Improvement suggestions
+    # STEP 8 — Deterministic Skill Gap Analysis & Suggestions
     # ===================================================================
     gap_result = SkillGapService.analyze_gap(
         parsed_skills=resume_skills,
         job_description=jd_text_raw,
         sections=sections,
+        match_result=match_result,
+        jd_result=jd_result,
     )
 
     # ===================================================================
@@ -340,9 +342,18 @@ async def analyze_resume(
         "missing": ats_result["missing_keywords"],
     }
     report.skill_gaps = {
-        "matched":          matched_skills,
-        "missing":          missing_skills,
-        "underrepresented": underrepresented_skills,
+        "matched":                 matched_skills,
+        "missing":                 missing_skills,
+        "underrepresented":        underrepresented_skills,
+        "matched_skills":          matched_skills,
+        "missing_skills":          missing_skills,
+        "missing_details":         gap_result.get("missing_details", []),
+        "needs_improvement":       gap_result.get("needs_improvement", []),
+        "matched_details":         gap_result.get("matched_details", []),
+        "skill_coverage":          gap_result.get("skill_coverage", {}),
+        "category_breakdown":      gap_result.get("category_breakdown", {}),
+        "preferred_matched":       gap_result.get("preferred_matched", []),
+        "preferred_missing":       gap_result.get("preferred_missing", []),
     }
     report.suggestions = gap_result["suggestions"]
     report.analyzed_at = datetime.utcnow()

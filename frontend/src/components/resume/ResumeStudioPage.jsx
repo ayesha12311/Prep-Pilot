@@ -16,6 +16,7 @@ import {
   Lightbulb,
   TrendingUp,
   GraduationCap,
+  AlertCircle,
 } from 'lucide-react';
 import { api } from '../../services/api';
 
@@ -379,8 +380,14 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
 
   const bd = report?.score_breakdown || {};
   const gaps = report?.skill_gaps || {};
-  const matched = gaps.matched || [];
-  const missing = gaps.missing || [];
+  const matched = gaps.matched || gaps.matched_skills || [];
+  const missing = gaps.missing || gaps.missing_skills || [];
+  const underrepresented = gaps.underrepresented || report?.underrepresented_skills || [];
+  const missingDetails = gaps.missing_details || [];
+  const needsImprovement = gaps.needs_improvement || [];
+  const skillCoverage = gaps.skill_coverage || {};
+  const categoryBreakdown = gaps.category_breakdown || {};
+  const coveragePct = skillCoverage.overall_percentage ?? null;
   const suggestions = report?.suggestions || [];
 
   // Breakdown metrics
@@ -782,11 +789,18 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
         {/* 1. Matched Skills Card */}
         <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-5 shadow-2xs flex flex-col justify-between space-y-3.5">
           <div className="space-y-1">
-            <div className="flex items-center space-x-2">
-              <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-              <h4 className="text-sm font-bold text-theme-primary">
-                Matched Skills ({matched.length})
-              </h4>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
+                <h4 className="text-sm font-bold text-theme-primary">
+                  Matched Skills ({matched.length})
+                </h4>
+              </div>
+              {coveragePct !== null && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  {coveragePct}% Coverage
+                </span>
+              )}
             </div>
             <p className="text-xs text-theme-muted">
               These skills are present in your resume and match the JD.
@@ -796,15 +810,18 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
           <div className="flex flex-wrap gap-1.5 pt-1">
             {matched.length > 0 ? (
               <>
-                {displayedMatched.map((s, i) => (
-                  <span
-                    key={i}
-                    className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center space-x-1"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
-                    <span>{s}</span>
-                  </span>
-                ))}
+                {displayedMatched.map((s, i) => {
+                  const skillName = typeof s === 'string' ? s : s.skill;
+                  return (
+                    <span
+                      key={i}
+                      className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center space-x-1"
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
+                      <span>{skillName}</span>
+                    </span>
+                  );
+                })}
                 {matched.length > 8 && (
                   <button
                     onClick={() => setExpandedMatched(!expandedMatched)}
@@ -830,22 +847,41 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
               </h4>
             </div>
             <p className="text-xs text-theme-muted">
-              Consider adding these skills to improve your match score.
+              Prioritized skills required by the target job description.
             </p>
           </div>
 
           <div className="flex flex-wrap gap-1.5 pt-1">
             {missing.length > 0 ? (
               <>
-                {displayedMissing.map((s, i) => (
-                  <span
-                    key={i}
-                    className="bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center space-x-1"
-                  >
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500 mr-1.5" />
-                    <span>{s}</span>
-                  </span>
-                ))}
+                {displayedMissing.map((s, i) => {
+                  const skillName = typeof s === 'string' ? s : s.skill;
+                  const detail = missingDetails.find((d) => (d.skill || d) === skillName);
+                  const priority = detail?.priority || s.priority || 'Medium';
+                  const category = detail?.category || s.category;
+
+                  return (
+                    <span
+                      key={i}
+                      className="bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5"
+                      title={category ? `Category: ${category}` : undefined}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                      <span>{skillName}</span>
+                      <span
+                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
+                          priority === 'High'
+                            ? 'bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-500/30'
+                            : priority === 'Low'
+                            ? 'bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/20'
+                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
+                        }`}
+                      >
+                        {priority}
+                      </span>
+                    </span>
+                  );
+                })}
                 {missing.length > 8 && (
                   <button
                     onClick={() => setExpandedMissing(!expandedMissing)}
@@ -891,6 +927,42 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
           </div>
         </div>
       </div>
+
+      {/* 5b. Needs Improvement / Under-represented Skills Section */}
+      {underrepresented.length > 0 && (
+        <div className="bg-theme-surface border border-amber-500/25 rounded-[16px] p-4.5 sm:p-5 shadow-2xs space-y-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+            <div className="flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 text-amber-500" />
+              <h4 className="text-xs sm:text-sm font-bold text-theme-primary">
+                Skills Needing Stronger Evidence ({underrepresented.length})
+              </h4>
+            </div>
+            <span className="text-[11px] text-theme-muted">
+              Mentioned in summary or header without supporting project or work experience
+            </span>
+          </div>
+
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {underrepresented.map((s, i) => {
+              const name = typeof s === 'string' ? s : s.skill;
+              return (
+                <span
+                  key={i}
+                  className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5"
+                  title="Add project or work experience bullet points demonstrating practical usage."
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
+                  <span>{name}</span>
+                  <span className="text-[9px] font-semibold text-amber-600/90 dark:text-amber-400/90 uppercase tracking-wider">
+                    Needs Evidence
+                  </span>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ------------------------------------------------------------------- */}
       {/* 6. Technical Drilldown Toggle */}
@@ -969,6 +1041,38 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
                 </div>
               </div>
             </div>
+
+            {/* 3. Category Breakdown */}
+            {Object.keys(categoryBreakdown).length > 0 && (
+              <div className="md:col-span-2 space-y-3 pt-3 border-t border-theme-subtle">
+                <h5 className="text-xs font-bold uppercase tracking-wider text-theme-primary flex items-center space-x-2">
+                  <Code className="w-4 h-4 text-[#2F6FE0]" />
+                  <span>Skill Category Coverage</span>
+                </h5>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {Object.entries(categoryBreakdown).map(([cat, data], idx) => (
+                    <div key={idx} className="p-3 rounded-xl bg-theme-inner border border-theme-subtle text-xs space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-theme-primary truncate">{cat}</span>
+                        <span className="font-bold text-[#2F6FE0] text-[11px]">
+                          {data.coverage_percentage ?? 0}%
+                        </span>
+                      </div>
+                      <div className="w-full h-1.5 bg-theme-surface rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] rounded-full"
+                          style={{ width: `${Math.min(data.coverage_percentage ?? 0, 100)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[10px] text-theme-muted">
+                        <span>{data.matched} matched</span>
+                        <span>{data.missing} missing</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
