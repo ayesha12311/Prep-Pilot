@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 
-export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
+export default function UnifiedDashboard({ sessionId = 1, onResetProfile, onOpenAptitudeBank, onOpenAptitudeQuiz }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -90,18 +90,25 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
       </div>
 
       {/* Module Quick Controls */}
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap gap-3">
         <button onClick={handleRunResumeAnalysis} className="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold rounded-lg transition shadow-md">
           ⚡ Run/Refresh Resume Analysis
         </button>
-        <button onClick={handleSimulateAptitude} className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-semibold rounded-lg transition shadow-md">
-          📝 Simulate Aptitude Test
-        </button>
+        {onOpenAptitudeQuiz && (
+          <button onClick={onOpenAptitudeQuiz} className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-sm font-bold rounded-lg transition shadow-md">
+            🚀 Start Aptitude Quiz
+          </button>
+        )}
+        {onOpenAptitudeBank && (
+          <button onClick={onOpenAptitudeBank} className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-emerald-400 border border-emerald-800 text-sm font-semibold rounded-lg transition shadow-md">
+            📚 Question Bank
+          </button>
+        )}
         <button onClick={handleSimulateInterview} className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white text-sm font-semibold rounded-lg transition shadow-md">
           🎙️ Simulate AI Interview
         </button>
         <button onClick={onResetProfile} className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-sm font-semibold rounded-lg ml-auto transition">
-          ✏️ Edit Profile & JD
+          ✏️ Edit Profile &amp; JD
         </button>
       </div>
 
@@ -204,12 +211,32 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
                 </div>
               </div>
             ) : (
-              <div className="text-slate-500 text-sm italic py-8 text-center">
-                Module not completed yet. Click "Simulate Aptitude Test" to complete.
+              <div className="text-slate-500 text-sm italic py-8 text-center space-y-3">
+                <div>Module not completed yet. Start practice below or click "Simulate Aptitude Test".</div>
               </div>
             )}
           </div>
+
+          <div className="pt-4 border-t border-slate-700/60 mt-4 flex flex-col space-y-2">
+            {onOpenAptitudeQuiz && (
+              <button
+                onClick={onOpenAptitudeQuiz}
+                className="w-full py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition shadow-md flex items-center justify-center space-x-1"
+              >
+                <span>🚀 Take Aptitude Quiz</span>
+              </button>
+            )}
+            {onOpenAptitudeBank && (
+              <button
+                onClick={onOpenAptitudeBank}
+                className="w-full py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold rounded-lg transition border border-slate-600 flex items-center justify-center space-x-1"
+              >
+                <span>📚 Browse Question Bank</span>
+              </button>
+            )}
+          </div>
         </div>
+
 
         {/* 🎙️ Module 3: Interview Report */}
         <div className="bg-slate-800 border border-slate-700 rounded-xl p-6 flex flex-col justify-between shadow-lg">

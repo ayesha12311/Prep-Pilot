@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from typing import Dict, List, Optional
 from datetime import datetime
 
@@ -15,6 +15,123 @@ class AptitudeResultResponse(BaseModel):
     weaknesses: List[str]
     total_score: float
     completed_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+# --- APTITUDE QUESTION SCHEMAS ---
+
+class AptitudeQuestionCreate(BaseModel):
+    question: str
+    options: List[str]
+    correct_answer: str
+    category: str
+    difficulty: str
+    role_tags: Optional[List[str]] = []
+    explanation: Optional[str] = None
+
+    @field_validator("question")
+    @classmethod
+    def validate_question(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("question cannot be empty")
+        return v.strip()
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: str) -> str:
+        if not v or not v.strip():
+            raise ValueError("category cannot be empty")
+        return v.strip()
+
+    @field_validator("difficulty")
+    @classmethod
+    def validate_difficulty(cls, v: str) -> str:
+        formatted = v.strip().capitalize()
+        if formatted not in ["Easy", "Medium", "Hard"]:
+            raise ValueError("difficulty must be Easy, Medium, or Hard")
+        return formatted
+
+    @field_validator("options")
+    @classmethod
+    def validate_options(cls, v: List[str]) -> List[str]:
+        if not v or len(v) < 2:
+            raise ValueError("options must contain at least 2 choices")
+        return [opt.strip() for opt in v if opt.strip()]
+
+    @field_validator("correct_answer")
+    @classmethod
+    def validate_correct_answer(cls, v: str, info) -> str:
+        ans = v.strip()
+        options = info.data.get("options")
+        if options and ans not in options:
+            raise ValueError(f"correct_answer '{ans}' must be one of the provided options: {options}")
+        return ans
+
+
+class AptitudeQuestionUpdate(BaseModel):
+    question: Optional[str] = None
+    options: Optional[List[str]] = None
+    correct_answer: Optional[str] = None
+    category: Optional[str] = None
+    difficulty: Optional[str] = None
+    role_tags: Optional[List[str]] = None
+    explanation: Optional[str] = None
+
+    @field_validator("question")
+    @classmethod
+    def validate_question(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            if not v.strip():
+                raise ValueError("question cannot be empty")
+            return v.strip()
+        return v
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            if not v.strip():
+                raise ValueError("category cannot be empty")
+            return v.strip()
+        return v
+
+    @field_validator("difficulty")
+    @classmethod
+    def validate_difficulty(cls, v: Optional[str]) -> Optional[str]:
+        if v is not None:
+            formatted = v.strip().capitalize()
+            if formatted not in ["Easy", "Medium", "Hard"]:
+                raise ValueError("difficulty must be Easy, Medium, or Hard")
+            return formatted
+        return v
+
+
+class AptitudeQuestionResponse(BaseModel):
+    id: int
+    question: str
+    options: List[str]
+    correct_answer: str
+    category: str
+    difficulty: str
+    role_tags: List[str] = []
+    explanation: Optional[str] = None
+    created_at: datetime
+    updated_at: datetime
+
+    class Config:
+        from_attributes = True
+
+
+class StudentQuestionResponse(BaseModel):
+    id: int
+    question: str
+    options: List[str]
+    category: str
+    difficulty: str
+    role_tags: List[str] = []
+    explanation: Optional[str] = None
 
     class Config:
         from_attributes = True
