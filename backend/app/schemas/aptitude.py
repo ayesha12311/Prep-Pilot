@@ -135,3 +135,64 @@ class StudentQuestionResponse(BaseModel):
 
     class Config:
         from_attributes = True
+
+
+# --- MEMBER 2: TEST ENGINE & JD SELECTION SCHEMAS ---
+
+class AptitudeTestStartRequest(BaseModel):
+    session_id: int = 1
+    num_questions: int = 10
+    difficulty: str = "All"
+    duration_minutes: int = 10
+    force_new: bool = False
+
+
+class AptitudeTestSessionResponse(BaseModel):
+    test_session_id: int
+    session_id: int
+    target_role: Optional[str] = None
+    difficulty: str
+    questions: List[StudentQuestionResponse]
+    user_answers: Dict[str, str] = {}
+    duration_seconds: int
+    deadline: datetime
+    server_now: datetime
+    status: str
+    remaining_seconds: int
+
+    class Config:
+        from_attributes = True
+
+
+class AptitudeTestSubmitRequest(BaseModel):
+    answers: Dict[str, str] = {}
+
+
+class AptitudeQuestionReviewItem(BaseModel):
+    id: int
+    question: str
+    options: List[str]
+    user_answer: Optional[str] = None
+    correct_answer: str
+    is_correct: bool
+    category: str
+    difficulty: str
+    explanation: Optional[str] = None
+
+
+class AptitudeTestResultResponse(BaseModel):
+    test_session_id: int
+    session_id: int
+    total_score: float
+    percentage: float
+    correct_count: int
+    total_questions: int
+    section_scores: Dict[str, float]
+    strengths: List[str]
+    weaknesses: List[str]
+    status: str
+    submitted_at: datetime
+    question_review: List[AptitudeQuestionReviewItem] = []
+
+    class Config:
+        from_attributes = True

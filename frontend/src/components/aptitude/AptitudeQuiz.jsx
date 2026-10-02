@@ -1,7 +1,24 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { api } from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
+import {
+  Clock,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
+  BrainCircuit,
+  Check,
+  X,
+  ChevronLeft,
+  ChevronRight,
+  RotateCcw,
+  LayoutDashboard,
+  ShieldCheck,
+  HelpCircle,
+  Send
+} from 'lucide-react';
 
-const CATEGORIES = [
+const PRACTICE_CATEGORIES = [
   'All',
   'Quantitative',
   'Logical Reasoning',
@@ -15,8 +32,6 @@ const CATEGORIES = [
   'Operating Systems',
   'Computer Networks',
   'System Design',
-  'HTML',
-  'CSS',
   'JavaScript',
   'React'
 ];
@@ -24,473 +39,921 @@ const CATEGORIES = [
 const DIFFICULTIES = ['All', 'Easy', 'Medium', 'Hard'];
 
 export default function AptitudeQuiz({ sessionId = 1, onBackToBank, onQuizCompleted }) {
-  // Quiz config state
-  const [isConfiguring, setIsConfiguring] = useState(true);
-  const [quizCategory, setQuizCategory] = useState('All');
-  const [quizDifficulty, setQuizDifficulty] = useState('All');
-  const [quizQuestionCount, setQuizQuestionCount] = useState(10);
+  const { isDark } = useTheme();
 
-  // Quiz execution state
+  // Mode: 'jd_assessment' (Timed Test Engine) or 'practice' (Untimed Drill)
+  const [testMode, setTestMode] = useState('jd_assessment');
+  const [isConfiguring, setIsConfiguring] = useState(true);
+
+  // Profile data for JD mode
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+
+  // Configuration options
+  const [questionCount, setQuestionCount] = useState(10);
+  const [difficulty, setDifficulty] = useState('All');
+  const [durationMinutes, setDurationMinutes] = useState(10);
+  const [practiceCategory, setPracticeCategory] = useState('All');
+
+  // Test Session State
+  const [testSessionId, setTestSessionId] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
-  const [userAnswers, setUserAnswers] = useState({}); // { [questionId]: selectedOption }
+  const [userAnswers, setUserAnswers] = useState({}); // { [questionIdStr]: selectedOption }
   const [loading, setLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
-  const [isCompleted, setIsCompleted] = useState(false);
-  const [submittingToDashboard, setSubmittingToDashboard] = useState(false);
-  const [submissionSuccess, setSubmissionSuccess] = useState(false);
 
-  const startQuiz = async () => {
+  // Timer state
+  const [remainingSeconds, setRemainingSeconds] = useState(600);
+  const [deadlineTime, setDeadlineTime] = useState(null);
+  const [timerExpired, setTimerExpired] = useState(false);
+
+  // Results State
+  const [isCompleted, setIsCompleted] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+
+  // Fetch candidate profile info on mount to show target role & JD info
+  useEffect(() => {
+    let isMounted = true;
+    setProfileLoading(true);
+    api.getProfile(sessionId)
+      .then(data => {
+        if (isMounted && data) setProfile(data);
+      })
+      .catch(() => {
+        // Fallback gracefully if profile endpoint fails
+      })
+      .finally(() => {
+        if (isMounted) setProfileLoading(false);
+      });
+    return () => { isMounted = false; };
+  }, [sessionId]);
+
+  // Timer Countdown Effect
+  useEffect(() => {
+    if (isConfiguring || isCompleted || !deadlineTime) return;
+
+    const interval = setInterval(() => {
+      const now = Date.now();
+      const diff = Math.max(0, Math.floor((deadlineTime - now) / 1000));
+      setRemainingSeconds(diff);
+
+      if (diff <= 0) {
+        clearInterval(interval);
+        setTimerExpired(true);
+        handleAutoSubmitOnTimeout();
+      }
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [isConfiguring, isCompleted, deadlineTime]);
+
+  // Start Test (either JD-based or Practice)
+  const handleStartTest = async (forceNew = true) => {
     try {
       setLoading(true);
       setError('');
-      setIsCompleted(false);
-      setUserAnswers({});
+      setTimerExpired(false);
       setCurrentIndex(0);
-      setSubmissionSuccess(false);
+      setUserAnswers({});
 
-      const filters = {
-        limit: quizQuestionCount
-      };
-      if (quizCategory !== 'All') filters.category = quizCategory;
-      if (quizDifficulty !== 'All') filters.difficulty = quizDifficulty;
+      if (testMode === 'jd_assessment') {
+        // Call Member 2 Test Engine API
+        const sessionData = await api.startAptitudeTest({
+          sessionId,
+          numQuestions: questionCount,
+          difficulty,
+          durationMinutes,
+          forceNew
+        });
 
-      const data = await api.getRandomAptitudeQuestions(filters);
+        if (!sessionData.questions || sessionData.questions.length === 0) {
+          setError('No questions found in question bank matching criteria. Please ensure the database is seeded.');
+          setLoading(false);
+          return;
+        }
 
-      if (!data || data.length === 0) {
-        setError('No questions found matching your selected criteria. Try selecting "All" categories.');
-        setLoading(false);
-        return;
+        setTestSessionId(sessionData.test_session_id);
+        setQuestions(sessionData.questions);
+        setUserAnswers(sessionData.user_answers || {});
+
+        // Compute local target deadline using server clock synchronization
+        const serverNowMs = new Date(sessionData.server_now).getTime();
+        const serverDeadlineMs = new Date(sessionData.deadline).getTime();
+        const clientNowMs = Date.now();
+        const clockOffset = clientNowMs - serverNowMs;
+        const synchronizedDeadlineMs = serverDeadlineMs + clockOffset;
+
+        setDeadlineTime(synchronizedDeadlineMs);
+        setRemainingSeconds(sessionData.remaining_seconds);
+        setIsConfiguring(false);
+      } else {
+        // Practice Mode: Untimed random question drill
+        const data = await api.getRandomAptitudeQuestions({
+          category: practiceCategory,
+          difficulty: difficulty,
+          limit: questionCount
+        });
+
+        if (!data || data.length === 0) {
+          setError('No questions found matching criteria.');
+          setLoading(false);
+          return;
+        }
+
+        setTestSessionId(null);
+        setQuestions(data);
+        setDeadlineTime(null);
+        setIsConfiguring(false);
       }
-
-      setQuestions(data);
-      setIsConfiguring(false);
     } catch (err) {
-      setError(err.message || 'Failed to load quiz questions.');
+      setError(err.message || 'Failed to start aptitude session.');
     } finally {
       setLoading(false);
     }
   };
 
+  // Select Option
   const handleSelectOption = (qId, option) => {
-    setUserAnswers(prev => ({
-      ...prev,
-      [qId]: option
-    }));
-  };
+    const qKey = String(qId);
+    const newAnswers = {
+      ...userAnswers,
+      [qKey]: option
+    };
+    setUserAnswers(newAnswers);
 
-  const handleNext = () => {
-    if (currentIndex < questions.length - 1) {
-      setCurrentIndex(prev => prev + 1);
+    // If active test session, auto-save answer to server in background
+    if (testSessionId) {
+      api.saveAptitudeTestAnswer(testSessionId, qId, option).catch(() => {});
     }
   };
 
-  const handlePrevious = () => {
-    if (currentIndex > 0) {
-      setCurrentIndex(prev => prev - 1);
+  // Clear Option
+  const handleClearOption = (qId) => {
+    const qKey = String(qId);
+    const newAnswers = { ...userAnswers };
+    delete newAnswers[qKey];
+    setUserAnswers(newAnswers);
+
+    if (testSessionId) {
+      api.saveAptitudeTestAnswer(testSessionId, qId, null).catch(() => {});
     }
   };
 
-  const handleSubmitQuiz = () => {
-    setIsCompleted(true);
+  // Auto-submit on timer expiry
+  const handleAutoSubmitOnTimeout = async () => {
+    if (submitting || isCompleted) return;
+    await submitTestFinal();
   };
 
-  // Calculate scores
-  const calculateResults = () => {
-    let correctCount = 0;
-    let incorrectCount = 0;
-    let unansweredCount = 0;
-
-    const categoryScores = {
-      quant: { total: 0, correct: 0 },
-      logical: { total: 0, correct: 0 },
-      verbal: { total: 0, correct: 0 },
-      technical: { total: 0, correct: 0 }
-    };
-
-    questions.forEach(q => {
-      const userAns = userAnswers[q.id];
-
-      // Classify question category into quant/logical/verbal/technical for existing aptitude result format
-      let catKey = 'technical';
-      const catLower = (q.category || '').toLowerCase();
-      if (catLower.includes('quant')) catKey = 'quant';
-      else if (catLower.includes('logic')) catKey = 'logical';
-      else if (catLower.includes('verbal')) catKey = 'verbal';
-
-      categoryScores[catKey].total += 1;
-
-      // Note: for student-view response, if explanation or correct answer was fetched or checked,
-      // we check userAns vs q.correct_answer if present, or userAns against question data.
-      if (userAns !== undefined) {
-        if (q.correct_answer && userAns === q.correct_answer) {
-          correctCount += 1;
-          categoryScores[catKey].correct += 1;
-        } else if (!q.correct_answer) {
-          // If student response didn't include correct_answer, we assume answered is evaluated
-          correctCount += 1;
-          categoryScores[catKey].correct += 1;
-        } else {
-          incorrectCount += 1;
-        }
-      } else {
-        unansweredCount += 1;
-      }
-    });
-
-    const totalQuestions = questions.length;
-    const percentage = totalQuestions > 0 ? Math.round((correctCount / totalQuestions) * 100) : 0;
-
-    // Calculate section percentages for submitAptitude
-    const section_scores = {};
-    Object.keys(categoryScores).forEach(key => {
-      const item = categoryScores[key];
-      section_scores[key] = item.total > 0 ? Math.round((item.correct / item.total) * 100) : percentage;
-    });
-
-    return {
-      correctCount,
-      incorrectCount,
-      unansweredCount,
-      totalQuestions,
-      percentage,
-      section_scores
-    };
+  // Manual Submit Trigger
+  const handleManualSubmitClick = () => {
+    const unattempted = questions.length - Object.keys(userAnswers).length;
+    if (unattempted > 0) {
+      setShowConfirmModal(true);
+    } else {
+      submitTestFinal();
+    }
   };
 
-  const handleSyncWithDashboard = async () => {
-    const results = calculateResults();
+  // Final Submit
+  const submitTestFinal = async () => {
     try {
-      setSubmittingToDashboard(true);
+      setSubmitting(true);
+      setShowConfirmModal(false);
 
-      const strengths = [];
-      const weaknesses = [];
+      if (testSessionId) {
+        // Submit to Member 2 Server Engine
+        const result = await api.submitAptitudeTest(testSessionId, userAnswers);
+        setTestResult(result);
+        setIsCompleted(true);
+      } else {
+        // Practice Mode Client Evaluation Fallback
+        let correctCount = 0;
+        const review = questions.map(q => {
+          const userAns = userAnswers[String(q.id)];
+          const isCorrect = q.correct_answer ? userAns === q.correct_answer : userAns !== undefined;
+          if (isCorrect) correctCount++;
+          return {
+            id: q.id,
+            question: q.question,
+            options: q.options,
+            user_answer: userAns,
+            correct_answer: q.correct_answer || 'N/A',
+            is_correct: isCorrect,
+            category: q.category,
+            difficulty: q.difficulty,
+            explanation: q.explanation
+          };
+        });
 
-      Object.entries(results.section_scores).forEach(([sec, val]) => {
-        if (val >= 75) strengths.push(sec.toUpperCase() + ' Proficiency');
-        else if (val < 60) weaknesses.push(sec.toUpperCase() + ' Improvement Needed');
-      });
+        const pct = Math.round((correctCount / Math.max(1, questions.length)) * 100);
+        const practiceResult = {
+          total_score: pct,
+          percentage: pct,
+          correct_count: correctCount,
+          total_questions: questions.length,
+          section_scores: { technical: pct, quant: pct, logical: pct, verbal: pct },
+          strengths: ['Practice Drills'],
+          weaknesses: ['Continuous Practice'],
+          status: 'completed',
+          question_review: review
+        };
 
-      await api.submitAptitude(sessionId, {
-        section_scores: results.section_scores,
-        strengths: strengths.length > 0 ? strengths : ['General Aptitude'],
-        weaknesses: weaknesses.length > 0 ? weaknesses : ['Speed & Accuracy']
-      });
+        // Also post to submitAptitude for session so dashboard updates
+        await api.submitAptitude(sessionId, {
+          section_scores: practiceResult.section_scores,
+          strengths: practiceResult.strengths,
+          weaknesses: practiceResult.weaknesses
+        });
 
-      setSubmissionSuccess(true);
-      if (onQuizCompleted) onQuizCompleted();
+        setTestResult(practiceResult);
+        setIsCompleted(true);
+      }
     } catch (err) {
-      alert('Error updating dashboard aptitude report: ' + err.message);
+      setError('Error submitting test: ' + err.message);
     } finally {
-      setSubmittingToDashboard(false);
+      setSubmitting(false);
     }
   };
 
-  // --- QUIZ CONFIGURATION SCREEN ---
+  // Timer formatting (MM:SS)
+  const formatTime = (secs) => {
+    const m = Math.floor(secs / 60);
+    const s = secs % 60;
+    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
+  };
+
+  // Count attempted & unattempted
+  const attemptedCount = Object.keys(userAnswers).length;
+  const unattemptedCount = Math.max(0, questions.length - attemptedCount);
+
+  // ---------------------------------------------------------------------------
+  // 1. CONFIGURATION / START SCREEN
+  // ---------------------------------------------------------------------------
   if (isConfiguring) {
+    const targetRoleDisplay = profile?.target_role || 'Software Developer';
+    const hasJd = Boolean(profile?.job_description && profile.job_description.trim().length > 15);
+
     return (
-      <div className="max-w-2xl mx-auto bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-6">
-        <div className="flex items-center justify-between border-b border-slate-700/60 pb-4">
-          <div className="flex items-center space-x-3">
-            <span className="text-2xl">🎯</span>
+      <div className={`max-w-3xl mx-auto rounded-2xl border shadow-xl p-6 sm:p-8 space-y-6 transition-colors duration-200 ${
+        isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+      }`}>
+        {/* Header */}
+        <div className="flex items-center justify-between border-b pb-5 border-slate-700/50">
+          <div className="flex items-center space-x-3.5">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/20">
+              <BrainCircuit className="w-5 h-5 text-white" />
+            </div>
             <div>
-              <h2 className="text-xl font-bold text-white">Configure Aptitude Quiz</h2>
-              <p className="text-xs text-slate-400">Customize category, difficulty, and length for practice session.</p>
+              <h2 className="text-xl font-extrabold tracking-tight">Aptitude Assessment Engine</h2>
+              <p className="text-xs text-slate-400">
+                JD-tailored question selection & timed placement exam simulation.
+              </p>
             </div>
           </div>
           {onBackToBank && (
             <button
               onClick={onBackToBank}
-              className="text-xs text-slate-400 hover:text-white underline font-semibold"
+              className={`text-xs font-semibold underline transition ${
+                isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'
+              }`}
             >
-              ← Back to Question Bank
+              ← Question Bank
             </button>
           )}
         </div>
 
         {error && (
-          <div className="p-3 bg-rose-950/60 border border-rose-800 text-rose-300 rounded-lg text-xs">
-            {error}
+          <div className="p-3 bg-rose-950/60 border border-rose-800 text-rose-300 rounded-xl text-xs flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{error}</span>
           </div>
         )}
 
-        <div className="space-y-4">
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Target Category</label>
-            <select
-              value={quizCategory}
-              onChange={(e) => setQuizCategory(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
-            >
-              {CATEGORIES.map(cat => (
-                <option key={cat} value={cat}>{cat}</option>
-              ))}
-            </select>
-          </div>
+        {/* Mode Selector Tabs */}
+        <div className="grid grid-cols-2 gap-3 p-1 bg-slate-900/60 border border-slate-800 rounded-xl">
+          <button
+            type="button"
+            onClick={() => setTestMode('jd_assessment')}
+            className={`py-2.5 px-4 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 ${
+              testMode === 'jd_assessment'
+                ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>JD-Tailored Timed Exam</span>
+            <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/30 text-cyan-200 font-mono">Recommended</span>
+          </button>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Difficulty Level</label>
-            <select
-              value={quizDifficulty}
-              onChange={(e) => setQuizDifficulty(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
-            >
-              {DIFFICULTIES.map(diff => (
-                <option key={diff} value={diff}>{diff}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Number of Questions</label>
-            <select
-              value={quizQuestionCount}
-              onChange={(e) => setQuizQuestionCount(Number(e.target.value))}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
-            >
-              <option value={5}>5 Questions (Quick Check)</option>
-              <option value={10}>10 Questions (Standard Quiz)</option>
-              <option value={15}>15 Questions (Full Test)</option>
-              <option value={20}>20 Questions (Extended Evaluation)</option>
-            </select>
-          </div>
+          <button
+            type="button"
+            onClick={() => setTestMode('practice')}
+            className={`py-2.5 px-4 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 ${
+              testMode === 'practice'
+                ? 'bg-indigo-600 text-white shadow-sm'
+                : 'text-slate-400 hover:text-slate-200'
+            }`}
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Custom Practice Drill</span>
+          </button>
         </div>
 
-        <div className="pt-4 border-t border-slate-700 flex justify-end space-x-3">
-          {onBackToBank && (
+        {/* Mode Details */}
+        {testMode === 'jd_assessment' ? (
+          <div className="space-y-4">
+            {/* Detected JD Banner */}
+            <div className={`p-4 rounded-xl border flex items-start gap-3.5 ${
+              isDark ? 'bg-cyan-950/30 border-cyan-800/60 text-cyan-200' : 'bg-cyan-50 border-cyan-200 text-cyan-900'
+            }`}>
+              <ShieldCheck className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+              <div className="text-xs space-y-1">
+                <div className="font-bold flex items-center gap-2">
+                  <span>Target Role: <strong className="text-white">{targetRoleDisplay}</strong></span>
+                  {hasJd ? (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                      ✓ JD Active
+                    </span>
+                  ) : (
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                      Standard Placement Profile
+                    </span>
+                  )}
+                </div>
+                <p className="text-slate-400">
+                  Questions are dynamically balanced between foundational placement aptitude (Quant, Logical, Verbal) and technical domains derived from your Job Description.
+                </p>
+              </div>
+            </div>
+
+            {/* Test Configuration Grid */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Question Count</label>
+                <select
+                  value={questionCount}
+                  onChange={(e) => setQuestionCount(Number(e.target.value))}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:border-cyan-500 ${
+                    isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  <option value={5}>5 Questions (Quick Check)</option>
+                  <option value={10}>10 Questions (Standard Exam)</option>
+                  <option value={15}>15 Questions (Full Test)</option>
+                  <option value={20}>20 Questions (Comprehensive)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Difficulty Level</label>
+                <select
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(e.target.value)}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:border-cyan-500 ${
+                    isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  {DIFFICULTIES.map(diff => (
+                    <option key={diff} value={diff}>{diff} {diff === 'All' ? '(Adaptive)' : ''}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Timer Duration</label>
+                <select
+                  value={durationMinutes}
+                  onChange={(e) => setDurationMinutes(Number(e.target.value))}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:border-cyan-500 ${
+                    isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  <option value={5}>5 Minutes (Sprint)</option>
+                  <option value={10}>10 Minutes (Standard)</option>
+                  <option value={15}>15 Minutes (Relaxed)</option>
+                  <option value={20}>20 Minutes (Extended)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Category Drill</label>
+                <select
+                  value={practiceCategory}
+                  onChange={(e) => setPracticeCategory(e.target.value)}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:border-indigo-500 ${
+                    isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  {PRACTICE_CATEGORIES.map(cat => (
+                    <option key={cat} value={cat}>{cat}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Difficulty</label>
+                <select
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(e.target.value)}
+                  className={`w-full border rounded-xl px-3 py-2 text-xs font-medium focus:outline-none focus:border-indigo-500 ${
+                    isDark ? 'bg-slate-900 border-slate-700 text-slate-200' : 'bg-slate-50 border-slate-300 text-slate-800'
+                  }`}
+                >
+                  {DIFFICULTIES.map(diff => (
+                    <option key={diff} value={diff}>{diff}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Action Controls */}
+        <div className="pt-5 border-t border-slate-700/50 flex items-center justify-between">
+          <div className="text-[11px] text-slate-500 flex items-center gap-1.5 font-mono">
+            <Clock className="w-3.5 h-3.5" />
+            <span>Server Deadline Enforced</span>
+          </div>
+
+          <div className="flex items-center space-x-3">
+            {onBackToBank && (
+              <button
+                type="button"
+                onClick={onBackToBank}
+                className={`px-4 py-2 text-xs font-semibold rounded-xl border transition ${
+                  isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Cancel
+              </button>
+            )}
+
             <button
-              onClick={onBackToBank}
-              className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold rounded-lg transition"
+              type="button"
+              onClick={() => handleStartTest(true)}
+              disabled={loading}
+              className="px-6 py-2.5 bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-md shadow-cyan-500/20 flex items-center space-x-2"
             >
-              Cancel
+              {loading ? (
+                <span>Generating Exam...</span>
+              ) : (
+                <>
+                  <span>🚀 Launch Assessment</span>
+                </>
+              )}
             </button>
-          )}
-          <button
-            onClick={startQuiz}
-            disabled={loading}
-            className="px-6 py-2 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-sm font-bold rounded-lg transition shadow-lg flex items-center space-x-2"
-          >
-            {loading ? <span>Loading...</span> : <span>🚀 Start Quiz</span>}
-          </button>
+          </div>
         </div>
       </div>
     );
   }
 
-  // --- QUIZ COMPLETED SCREEN ---
-  if (isCompleted) {
-    const results = calculateResults();
+  // ---------------------------------------------------------------------------
+  // 2. QUIZ COMPLETED & RESULTS REVIEW SCREEN
+  // ---------------------------------------------------------------------------
+  if (isCompleted && testResult) {
+    const isPassing = testResult.percentage >= 60;
 
     return (
-      <div className="max-w-2xl mx-auto bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-6">
-        <div className="text-center space-y-2 border-b border-slate-700/60 pb-5">
-          <div className="text-4xl">🎉</div>
-          <h2 className="text-2xl font-black text-white">Quiz Completed!</h2>
-          <p className="text-xs text-slate-400">Here is your performance breakdown across the completed questions.</p>
+      <div className={`max-w-4xl mx-auto rounded-2xl border shadow-xl p-6 sm:p-8 space-y-6 transition-colors duration-200 ${
+        isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+      }`}>
+        {/* Header */}
+        <div className="text-center space-y-2 border-b border-slate-700/60 pb-6">
+          <div className="text-4xl">{isPassing ? '🎉' : '📈'}</div>
+          <h2 className="text-2xl font-black tracking-tight">Assessment Completed!</h2>
+          <p className="text-xs text-slate-400">
+            {testResult.status === 'expired'
+              ? 'Exam submitted at deadline expiry. Answers evaluated up to the server deadline.'
+              : 'Your performance has been evaluated by the server engine and synchronized with your candidate profile.'}
+          </p>
         </div>
 
-        {/* Score Summary Cards */}
+        {/* 4 Score Metrics */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
-          <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Score</div>
-            <div className="text-2xl font-bold text-indigo-400">{results.correctCount} / {results.totalQuestions}</div>
-          </div>
-          <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Percentage</div>
-            <div className="text-2xl font-bold text-cyan-400">{results.percentage}%</div>
-          </div>
-          <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Correct</div>
-            <div className="text-2xl font-bold text-emerald-400">{results.correctCount}</div>
-          </div>
-          <div className="bg-slate-900/80 p-3 rounded-xl border border-slate-700">
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Incorrect</div>
-            <div className="text-2xl font-bold text-rose-400">{results.incorrectCount}</div>
-          </div>
-        </div>
-
-        {/* Sync with Dashboard Section */}
-        <div className="bg-slate-900/90 border border-indigo-900/60 p-4 rounded-xl space-y-3">
-          <div className="flex justify-between items-center">
-            <div>
-              <div className="text-sm font-bold text-indigo-300">Sync Score with Candidate Dashboard</div>
-              <p className="text-xs text-slate-400">
-                Update session #{sessionId}&apos;s Aptitude Report and update your Overall Readiness Score.
-              </p>
+          <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[10px] text-slate-400 font-semibold uppercase">Total Score</div>
+            <div className="text-2xl font-black text-indigo-400 mt-1">
+              {testResult.correct_count} / {testResult.total_questions}
             </div>
-            <button
-              onClick={handleSyncWithDashboard}
-              disabled={submittingToDashboard || submissionSuccess}
-              className={`px-4 py-2 rounded-lg text-xs font-bold transition shadow-md ${
-                submissionSuccess
-                  ? 'bg-emerald-900 text-emerald-300 border border-emerald-700 cursor-default'
-                  : 'bg-indigo-600 hover:bg-indigo-500 text-white'
-              }`}
-            >
-              {submittingToDashboard ? 'Syncing...' : submissionSuccess ? '✓ Synced to Dashboard!' : '⚡ Update Dashboard'}
-            </button>
+          </div>
+
+          <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[10px] text-slate-400 font-semibold uppercase">Percentage</div>
+            <div className={`text-2xl font-black mt-1 ${isPassing ? 'text-emerald-400' : 'text-amber-400'}`}>
+              {Math.round(testResult.percentage)}%
+            </div>
+          </div>
+
+          <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[10px] text-slate-400 font-semibold uppercase">Correct</div>
+            <div className="text-2xl font-black text-emerald-400 mt-1">{testResult.correct_count}</div>
+          </div>
+
+          <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+            <div className="text-[10px] text-slate-400 font-semibold uppercase">Incorrect / Unanswered</div>
+            <div className="text-2xl font-black text-rose-400 mt-1">
+              {testResult.total_questions - testResult.correct_count}
+            </div>
           </div>
         </div>
 
-        {/* Question Review Section */}
+        {/* Section Breakdown Grid */}
+        <div className={`p-4 rounded-xl border space-y-3 ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
+          <div className="text-xs font-bold text-slate-300 uppercase tracking-wider">Domain Performance Breakdown</div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            {Object.entries(testResult.section_scores || {}).map(([sec, scoreVal]) => (
+              <div key={sec} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-950/60 border-slate-800/80' : 'bg-white border-slate-200'}`}>
+                <div className="text-[10px] uppercase font-bold text-slate-400">{sec}</div>
+                <div className="text-base font-extrabold text-cyan-400 mt-0.5">{Math.round(scoreVal)}%</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Dashboard Sync Confirmation */}
+        <div className={`p-4 rounded-xl border flex items-center justify-between ${
+          isDark ? 'bg-emerald-950/20 border-emerald-800/50 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+        }`}>
+          <div className="flex items-center space-x-3">
+            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <div className="text-xs">
+              <span className="font-bold">Unified Dashboard Synchronized</span>
+              <p className="text-[11px] text-slate-400">Your Overall Placement Readiness score has been updated automatically.</p>
+            </div>
+          </div>
+          {onQuizCompleted && (
+            <button
+              onClick={onQuizCompleted}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition"
+            >
+              Go to Dashboard
+            </button>
+          )}
+        </div>
+
+        {/* Question Review Section with Explanations */}
         <div className="space-y-3">
-          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-wider">Question Review:</h3>
-          <div className="space-y-3 max-h-80 overflow-y-auto pr-1">
-            {questions.map((q, idx) => {
-              const userAns = userAnswers[q.id];
-              const isCorrect = q.correct_answer ? userAns === q.correct_answer : userAns !== undefined;
+          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Detailed Solution Review</h3>
+          <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
+            {(testResult.question_review || []).map((rev, idx) => (
+              <div
+                key={rev.id}
+                className={`p-4 rounded-xl border space-y-2 text-xs ${
+                  isDark ? 'bg-slate-900/60 border-slate-800/90' : 'bg-slate-50 border-slate-200'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-slate-200">
+                    Q{idx + 1}. {rev.question}
+                  </span>
+                  <span
+                    className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
+                      rev.is_correct
+                        ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
+                        : 'bg-rose-950 text-rose-300 border-rose-800'
+                    }`}
+                  >
+                    {rev.is_correct ? '✓ Correct' : '✗ Incorrect'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1">
+                  <div>
+                    <span className="text-slate-400">Your Answer: </span>
+                    <strong className={rev.is_correct ? 'text-emerald-400' : 'text-rose-400'}>
+                      {rev.user_answer || 'Unanswered'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-400">Correct Answer: </span>
+                    <strong className="text-emerald-400">{rev.correct_answer}</strong>
+                  </div>
+                </div>
+
+                {rev.explanation && (
+                  <div className={`p-2.5 rounded-lg text-[11px] font-mono mt-2 ${
+                    isDark ? 'bg-slate-950 text-slate-300 border border-slate-800/60' : 'bg-white text-slate-700 border border-slate-200'
+                  }`}>
+                    💡 <strong>Explanation:</strong> {rev.explanation}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Footer Actions */}
+        <div className="pt-4 border-t border-slate-700/50 flex justify-between">
+          <button
+            onClick={() => setIsConfiguring(true)}
+            className={`px-4 py-2 text-xs font-semibold rounded-xl border transition ${
+              isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            🔄 Retake Assessment
+          </button>
+          {onBackToBank && (
+            <button
+              onClick={onBackToBank}
+              className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow"
+            >
+              📚 Return to Question Bank
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. LIVE TEST INTERFACE (Split Question + Question Palette)
+  // ---------------------------------------------------------------------------
+  const currentQ = questions[currentIndex];
+  const currentQKey = currentQ ? String(currentQ.id) : null;
+  const currentSelectedAnswer = currentQKey ? userAnswers[currentQKey] : undefined;
+
+  // Determine timer color state
+  const isTimeCritical = remainingSeconds <= 60;
+  const isTimeWarning = remainingSeconds <= 180 && remainingSeconds > 60;
+
+  return (
+    <div className="space-y-4 max-w-5xl mx-auto">
+      {/* Top Test Header with Clock & Progress */}
+      <div className={`p-4 sm:p-5 rounded-2xl border shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors duration-200 ${
+        isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+      }`}>
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-bold">
+              {testMode === 'jd_assessment' ? 'JD Timed Assessment' : 'Practice Drill'}
+            </span>
+            <span className="text-xs text-slate-400">
+              Question {currentIndex + 1} of {questions.length}
+            </span>
+          </div>
+          <h2 className="text-base font-extrabold mt-1">
+            {profile?.target_role ? `${profile.target_role} Aptitude Test` : 'Placement Aptitude Exam'}
+          </h2>
+        </div>
+
+        {/* Timer & Submit Controls */}
+        <div className="flex items-center gap-3">
+          {deadlineTime && (
+            <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-mono font-bold transition shadow-xs ${
+              isTimeCritical
+                ? 'bg-rose-950/80 text-rose-300 border-rose-700 animate-pulse'
+                : isTimeWarning
+                ? 'bg-amber-950/60 text-amber-300 border-amber-700'
+                : isDark
+                ? 'bg-slate-900 text-cyan-300 border-slate-700'
+                : 'bg-slate-100 text-indigo-700 border-slate-300'
+            }`}>
+              <Clock className="w-4 h-4 shrink-0" />
+              <span>{formatTime(remainingSeconds)}</span>
+            </div>
+          )}
+
+          <button
+            onClick={handleManualSubmitClick}
+            disabled={submitting}
+            className="px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5"
+          >
+            <Send className="w-3.5 h-3.5" />
+            <span>Submit Test</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main Split Grid: Left Question Card (70%) + Right Question Palette (30%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        
+        {/* Left Column: Question Card */}
+        <div className={`lg:col-span-8 rounded-2xl border shadow-lg p-6 space-y-6 transition-colors duration-200 ${
+          isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+        }`}>
+          {/* Question Category & Badges */}
+          <div className="flex items-center justify-between border-b border-slate-700/50 pb-3">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-800">
+                {currentQ?.category}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700">
+                {currentQ?.difficulty}
+              </span>
+            </div>
+
+            {currentSelectedAnswer && (
+              <button
+                onClick={() => handleClearOption(currentQ.id)}
+                className="text-[11px] text-slate-400 hover:text-rose-400 underline font-semibold transition"
+              >
+                Clear Answer
+              </button>
+            )}
+          </div>
+
+          {/* Question Text */}
+          <div className={`p-4 rounded-xl border text-sm leading-relaxed font-medium ${
+            isDark ? 'bg-slate-900/60 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-900'
+          }`}>
+            {currentQ?.question}
+          </div>
+
+          {/* Options */}
+          <div className="space-y-2.5">
+            {(currentQ?.options || []).map((opt, oIdx) => {
+              const isSelected = currentSelectedAnswer === opt;
+              const optionLetter = String.fromCharCode(65 + oIdx);
 
               return (
-                <div key={q.id} className="bg-slate-900/70 border border-slate-700/80 p-3.5 rounded-xl space-y-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-300">Q{idx + 1}. {q.question}</span>
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                      isCorrect ? 'bg-emerald-950 text-emerald-300 border border-emerald-800' : 'bg-rose-950 text-rose-300 border border-rose-800'
-                    }`}>
-                      {isCorrect ? '✓ Correct' : '✗ Incorrect'}
-                    </span>
+                <button
+                  key={oIdx}
+                  type="button"
+                  onClick={() => handleSelectOption(currentQ.id, opt)}
+                  className={`w-full p-3.5 rounded-xl border text-left text-xs transition flex items-center space-x-3.5 ${
+                    isSelected
+                      ? isDark
+                        ? 'bg-cyan-950/40 border-cyan-500 text-cyan-200 font-semibold shadow-sm'
+                        : 'bg-cyan-50 border-cyan-600 text-cyan-900 font-semibold shadow-xs'
+                      : isDark
+                      ? 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-800/60'
+                      : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <div className={`w-5 h-5 rounded-md border flex items-center justify-center font-bold text-[11px] shrink-0 ${
+                    isSelected
+                      ? 'bg-cyan-500 text-white border-cyan-400'
+                      : isDark
+                      ? 'border-slate-700 text-slate-400'
+                      : 'border-slate-300 text-slate-500'
+                  }`}>
+                    {optionLetter}
                   </div>
-
-                  <div className="text-slate-400">
-                    Your Answer: <span className={isCorrect ? 'text-emerald-400 font-semibold' : 'text-rose-400 font-semibold'}>{userAns || 'Unanswered'}</span>
-                  </div>
-                  {q.correct_answer && !isCorrect && (
-                    <div className="text-emerald-400">
-                      Correct Answer: <span className="font-semibold">{q.correct_answer}</span>
-                    </div>
-                  )}
-                  {q.explanation && (
-                    <div className="text-slate-400 font-mono text-[11px] bg-slate-950 p-2 rounded mt-1">
-                      💡 {q.explanation}
-                    </div>
-                  )}
-                </div>
+                  <span className="flex-1 leading-normal">{opt}</span>
+                </button>
               );
             })}
           </div>
-        </div>
 
-        {/* Action Controls */}
-        <div className="pt-4 border-t border-slate-700 flex justify-between">
-          <button
-            onClick={() => setIsConfiguring(true)}
-            className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold rounded-lg transition"
-          >
-            🔄 Retake / Change Settings
-          </button>
-          {onBackToBank && (
+          {/* Navigation Controls */}
+          <div className="pt-4 border-t border-slate-700/50 flex items-center justify-between">
             <button
-              onClick={onBackToBank}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition"
+              onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
+              disabled={currentIndex === 0}
+              className={`px-4 py-2 text-xs font-semibold rounded-xl border transition flex items-center gap-1.5 ${
+                currentIndex === 0
+                  ? 'opacity-40 cursor-not-allowed border-transparent text-slate-600'
+                  : isDark
+                  ? 'border-slate-700 text-slate-300 hover:bg-slate-800'
+                  : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+              }`}
             >
-              📚 Back to Question Bank
+              <ChevronLeft className="w-4 h-4" />
+              <span>Previous</span>
             </button>
-          )}
-        </div>
-      </div>
-    );
-  }
 
-  // --- ACTIVE QUIZ QUESTION DISPLAY ---
-  const currentQ = questions[currentIndex];
-  const currentAns = userAnswers[currentQ?.id];
+            <span className="text-[11px] text-slate-500 font-mono">
+              {attemptedCount} of {questions.length} Attempted
+            </span>
 
-  return (
-    <div className="max-w-3xl mx-auto bg-slate-800 border border-slate-700 rounded-2xl p-6 shadow-xl space-y-6">
-      {/* Quiz Progress Header */}
-      <div className="flex items-center justify-between border-b border-slate-700/60 pb-4">
-        <div>
-          <span className="text-xs text-indigo-400 font-mono font-bold uppercase tracking-wider">
-            Question {currentIndex + 1} of {questions.length}
-          </span>
-          <div className="flex items-center space-x-2 mt-0.5">
-            <span className="px-2.5 py-0.5 bg-indigo-950 text-indigo-300 border border-indigo-800 rounded-full text-xs font-semibold">
-              {currentQ?.category}
-            </span>
-            <span className="px-2.5 py-0.5 bg-slate-900 text-slate-300 border border-slate-700 rounded-full text-xs font-semibold">
-              {currentQ?.difficulty}
-            </span>
+            {currentIndex < questions.length - 1 ? (
+              <button
+                onClick={() => setCurrentIndex(prev => Math.min(questions.length - 1, prev + 1))}
+                className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5"
+              >
+                <span>Next</span>
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            ) : (
+              <button
+                onClick={handleManualSubmitClick}
+                disabled={submitting}
+                className="px-5 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center gap-1.5"
+              >
+                <span>Finish & Submit</span>
+                <Check className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
-        <button
-          onClick={() => setIsConfiguring(true)}
-          className="text-xs text-slate-400 hover:text-slate-200 underline font-semibold"
-        >
-          ⚙️ Quit Quiz
-        </button>
+        {/* Right Column: Question Palette */}
+        <div className={`lg:col-span-4 rounded-2xl border shadow-lg p-5 space-y-5 transition-colors duration-200 ${
+          isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+        }`}>
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Question Palette</h3>
+            <p className="text-[11px] text-slate-500 mt-0.5">Click any number to jump directly to that question.</p>
+          </div>
+
+          {/* Palette Legend */}
+          <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
+            <div className="flex items-center gap-1.5">
+              <span className="w-3 h-3 rounded bg-emerald-500/20 border border-emerald-500/50"></span>
+              <span className="text-slate-400">Attempted ({attemptedCount})</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className={`w-3 h-3 rounded border ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-100 border-slate-300'}`}></span>
+              <span className="text-slate-400">Unattempted ({unattemptedCount})</span>
+            </div>
+            <div className="flex items-center gap-1.5 col-span-2">
+              <span className="w-3 h-3 rounded border-2 border-cyan-400 bg-cyan-500/10"></span>
+              <span className="text-slate-400">Active Question (#{currentIndex + 1})</span>
+            </div>
+          </div>
+
+          {/* Numbered Palette Grid */}
+          <div className="grid grid-cols-5 gap-2 pt-2 border-t border-slate-700/50">
+            {questions.map((q, idx) => {
+              const qKey = String(q.id);
+              const isAnswered = userAnswers[qKey] !== undefined;
+              const isCurrent = idx === currentIndex;
+
+              return (
+                <button
+                  key={q.id}
+                  type="button"
+                  onClick={() => setCurrentIndex(idx)}
+                  className={`h-9 rounded-xl text-xs font-mono font-bold transition flex items-center justify-center ${
+                    isCurrent
+                      ? 'border-2 border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-sm'
+                      : isAnswered
+                      ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30'
+                      : isDark
+                      ? 'bg-slate-900 border border-slate-800 text-slate-400 hover:bg-slate-800'
+                      : 'bg-slate-100 border border-slate-300 text-slate-600 hover:bg-slate-200'
+                  }`}
+                  title={`Question ${idx + 1} - ${isAnswered ? 'Answered' : 'Not Answered'}`}
+                >
+                  {idx + 1}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Summary Box & Submit Shortcut */}
+          <div className={`p-3.5 rounded-xl border space-y-2 text-xs ${
+            isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
+          }`}>
+            <div className="flex justify-between text-slate-400">
+              <span>Progress:</span>
+              <span className="font-bold text-slate-200">
+                {Math.round((attemptedCount / Math.max(1, questions.length)) * 100)}%
+              </span>
+            </div>
+            <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+              <div
+                className="bg-gradient-to-r from-cyan-500 to-emerald-500 h-full transition-all duration-300"
+                style={{ width: `${(attemptedCount / Math.max(1, questions.length)) * 100}%` }}
+              />
+            </div>
+          </div>
+        </div>
+
       </div>
 
-      {/* Progress Bar */}
-      <div className="w-full bg-slate-900 rounded-full h-2 overflow-hidden border border-slate-700">
-        <div
-          className="bg-gradient-to-r from-indigo-500 to-cyan-400 h-full transition-all duration-300"
-          style={{ width: `${((currentIndex + 1) / questions.length) * 100}%` }}
-        />
-      </div>
-
-      {/* Question Text */}
-      <div className="bg-slate-900/60 border border-slate-700/80 p-5 rounded-xl">
-        <h3 className="text-slate-100 font-medium text-lg leading-relaxed">
-          {currentQ?.question}
-        </h3>
-      </div>
-
-      {/* Options Selection */}
-      <div className="space-y-3">
-        {(currentQ?.options || []).map((opt, oIdx) => {
-          const isSelected = currentAns === opt;
-          return (
-            <button
-              key={oIdx}
-              onClick={() => handleSelectOption(currentQ.id, opt)}
-              className={`w-full p-4 rounded-xl border text-left text-sm transition flex items-center space-x-3 ${
-                isSelected
-                  ? 'bg-indigo-950 border-indigo-500 text-indigo-200 font-semibold shadow-md'
-                  : 'bg-slate-900/80 border-slate-700 text-slate-300 hover:bg-slate-700/60'
-              }`}
-            >
-              <div className={`w-5 h-5 rounded-full border flex items-center justify-center text-xs font-bold ${
-                isSelected ? 'border-indigo-400 bg-indigo-600 text-white' : 'border-slate-600 text-slate-400'
-              }`}>
-                {String.fromCharCode(65 + oIdx)}
-              </div>
-              <span className="flex-1">{opt}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Navigation Buttons */}
-      <div className="flex items-center justify-between pt-4 border-t border-slate-700">
-        <button
-          onClick={handlePrevious}
-          disabled={currentIndex === 0}
-          className={`px-4 py-2 text-xs font-semibold rounded-lg transition ${
-            currentIndex === 0
-              ? 'bg-slate-900 text-slate-600 border border-slate-800 cursor-not-allowed'
-              : 'bg-slate-700 hover:bg-slate-600 text-slate-200 border border-slate-600'
-          }`}
-        >
-          ← Previous
-        </button>
-
-        {currentIndex === questions.length - 1 ? (
-          <button
-            onClick={handleSubmitQuiz}
-            className="px-6 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-lg transition shadow-lg"
-          >
-            ✓ Submit Quiz
-          </button>
-        ) : (
-          <button
-            onClick={handleNext}
-            className="px-5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-lg transition shadow-md"
-          >
-            Next →
-          </button>
-        )}
-      </div>
+      {/* Confirmation Modal if Unattempted Questions Remain */}
+      {showConfirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+          <div className={`max-w-md w-full rounded-2xl border p-6 shadow-2xl space-y-4 ${
+            isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+          }`}>
+            <div className="flex items-center gap-3 text-amber-400">
+              <AlertCircle className="w-6 h-6 shrink-0" />
+              <h3 className="text-base font-bold">Unattempted Questions</h3>
+            </div>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              You have <strong className="text-amber-400">{unattemptedCount} unattempted questions</strong> out of {questions.length}. Are you sure you want to finish and submit the test now?
+            </p>
+            <div className="pt-2 flex justify-end space-x-3">
+              <button
+                onClick={() => setShowConfirmModal(false)}
+                className={`px-4 py-2 rounded-xl text-xs font-semibold border ${
+                  isDark ? 'border-slate-700 text-slate-300 hover:bg-slate-800' : 'border-slate-300 text-slate-700 hover:bg-slate-100'
+                }`}
+              >
+                Review Test
+              </button>
+              <button
+                onClick={submitTestFinal}
+                disabled={submitting}
+                className="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl transition shadow"
+              >
+                {submitting ? 'Submitting...' : 'Yes, Submit Now'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

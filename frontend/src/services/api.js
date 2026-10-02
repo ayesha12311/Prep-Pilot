@@ -157,5 +157,52 @@ export const api = {
     const res = await fetch(`${API_BASE_URL}/aptitude/questions/random${queryString}`);
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch random aptitude questions');
     return res.json();
+  },
+
+  // --- MEMBER 2: TIMED TEST ENGINE & JD SELECTION APIS ---
+
+  async startAptitudeTest({ sessionId = 1, numQuestions = 10, difficulty = 'All', durationMinutes = 10, forceNew = false } = {}) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: sessionId,
+        num_questions: numQuestions,
+        difficulty: difficulty,
+        duration_minutes: durationMinutes,
+        force_new: forceNew
+      })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to start aptitude test');
+    return res.json();
+  },
+
+  async getAptitudeTestSession(testSessionId) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch test session');
+    return res.json();
+  },
+
+  async saveAptitudeTestAnswer(testSessionId, questionId, selectedOption) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}/save-answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question_id: String(questionId),
+        selected_option: selectedOption
+      })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to save answer');
+    return res.json();
+  },
+
+  async submitAptitudeTest(testSessionId, answers = {}) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to submit aptitude test');
+    return res.json();
   }
 };

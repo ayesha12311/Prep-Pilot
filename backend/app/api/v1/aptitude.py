@@ -1,12 +1,14 @@
 import random
-from typing import List, Optional
-from datetime import datetime
+from typing import List, Optional, Dict
+from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.models.aptitude_result import AptitudeResult
 from app.models.aptitude_question import AptitudeQuestion
+from app.models.aptitude_test_session import AptitudeTestSession
+from app.models.profile import CandidateProfile
 from app.schemas.aptitude import (
     AptitudeResultCreate,
     AptitudeResultResponse,
@@ -14,7 +16,13 @@ from app.schemas.aptitude import (
     AptitudeQuestionUpdate,
     AptitudeQuestionResponse,
     StudentQuestionResponse,
+    AptitudeTestStartRequest,
+    AptitudeTestSessionResponse,
+    AptitudeTestSubmitRequest,
+    AptitudeTestResultResponse,
+    AptitudeQuestionReviewItem,
 )
+from app.services.aptitude_selector import select_questions_for_jd
 
 router = APIRouter(prefix="/aptitude", tags=["Aptitude Test"])
 
@@ -179,3 +187,283 @@ def delete_question(question_id: int, db: Session = Depends(get_db)):
     db.delete(question)
     db.commit()
     return {"message": "Question deleted successfully", "id": question_id}
+
+
+# --- MEMBER 2: TIMED TEST ENGINE & JD SELECTION ENDPOINTS ---
+
+@router.post("/test/start", response_model=AptitudeTestSessionResponse)
+def start_aptitude_test(test_in: AptitudeTestStartRequest, db: Session = Depends(get_db)):
+    now = datetime.utcnow()
+
+    # Check for active existing test session to resume if not force_new
+    if not test_in.force_new:
+        existing = (
+            db.query(AptitudeTestSession)
+            .filter(
+                AptitudeTestSession.session_id == test_in.session_id,
+                AptitudeTestSession.status == "in_progress",
+                AptitudeTestSession.deadline > now,
+            )
+            .order_by(AptitudeTestSession.created_at.desc())
+            .first()
+        )
+        if existing:
+            q_map = {q.id: q for q in db.query(AptitudeQuestion).filter(AptitudeQuestion.id.in_(existing.question_ids)).all()}
+            ordered_questions = [StudentQuestionResponse.model_validate(q_map[qid]) for qid in existing.question_ids if qid in q_map]
+            remaining = max(0, int((existing.deadline - now).total_seconds()))
+
+            return AptitudeTestSessionResponse(
+                test_session_id=existing.id,
+                session_id=existing.session_id,
+                target_role=existing.target_role,
+                difficulty=existing.difficulty,
+                questions=ordered_questions,
+                user_answers=existing.user_answers or {},
+                duration_seconds=existing.duration_seconds,
+                deadline=existing.deadline,
+                server_now=now,
+                status=existing.status,
+                remaining_seconds=remaining,
+            )
+
+    # Fetch candidate profile to get target_role and job_description
+    profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == test_in.session_id).first()
+    target_role = profile.target_role if profile else "Software Developer"
+    job_description = profile.job_description if profile else ""
+
+    # Deterministically select questions matching JD, role, and difficulty
+    selected_questions = select_questions_for_jd(
+        db=db,
+        target_role=target_role,
+        job_description=job_description,
+        num_questions=test_in.num_questions,
+        difficulty=test_in.difficulty,
+    )
+
+    if not selected_questions:
+        raise HTTPException(
+            status_code=404,
+            detail="No questions found in question bank matching requirements.",
+        )
+
+    duration_seconds = max(60, test_in.duration_minutes * 60)
+    deadline = now + timedelta(seconds=duration_seconds)
+    q_ids = [q.id for q in selected_questions]
+
+    new_test = AptitudeTestSession(
+        session_id=test_in.session_id,
+        target_role=target_role,
+        difficulty=test_in.difficulty,
+        question_ids=q_ids,
+        user_answers={},
+        start_time=now,
+        duration_seconds=duration_seconds,
+        deadline=deadline,
+        status="in_progress",
+        created_at=now,
+    )
+    db.add(new_test)
+    db.commit()
+    db.refresh(new_test)
+
+    student_qs = [StudentQuestionResponse.model_validate(q) for q in selected_questions]
+
+    return AptitudeTestSessionResponse(
+        test_session_id=new_test.id,
+        session_id=new_test.session_id,
+        target_role=new_test.target_role,
+        difficulty=new_test.difficulty,
+        questions=student_qs,
+        user_answers={},
+        duration_seconds=duration_seconds,
+        deadline=deadline,
+        server_now=now,
+        status="in_progress",
+        remaining_seconds=duration_seconds,
+    )
+
+
+@router.get("/test/{test_session_id}", response_model=AptitudeTestSessionResponse)
+def get_aptitude_test_session(test_session_id: int, db: Session = Depends(get_db)):
+    test_session = db.query(AptitudeTestSession).filter(AptitudeTestSession.id == test_session_id).first()
+    if not test_session:
+        raise HTTPException(status_code=404, detail="Test session not found")
+
+    now = datetime.utcnow()
+    # Check if deadline passed while in progress
+    if test_session.status == "in_progress" and now > test_session.deadline:
+        test_session.status = "expired"
+        db.commit()
+        db.refresh(test_session)
+
+    remaining = max(0, int((test_session.deadline - now).total_seconds()))
+
+    q_map = {q.id: q for q in db.query(AptitudeQuestion).filter(AptitudeQuestion.id.in_(test_session.question_ids)).all()}
+    ordered_questions = [StudentQuestionResponse.model_validate(q_map[qid]) for qid in test_session.question_ids if qid in q_map]
+
+    return AptitudeTestSessionResponse(
+        test_session_id=test_session.id,
+        session_id=test_session.session_id,
+        target_role=test_session.target_role,
+        difficulty=test_session.difficulty,
+        questions=ordered_questions,
+        user_answers=test_session.user_answers or {},
+        duration_seconds=test_session.duration_seconds,
+        deadline=test_session.deadline,
+        server_now=now,
+        status=test_session.status,
+        remaining_seconds=remaining,
+    )
+
+
+@router.post("/test/{test_session_id}/save-answer")
+def save_test_answer(test_session_id: int, payload: Dict[str, Optional[str]], db: Session = Depends(get_db)):
+    test_session = db.query(AptitudeTestSession).filter(AptitudeTestSession.id == test_session_id).first()
+    if not test_session:
+        raise HTTPException(status_code=404, detail="Test session not found")
+
+    now = datetime.utcnow()
+    if test_session.status != "in_progress" or now > test_session.deadline:
+        raise HTTPException(status_code=400, detail="Test session is no longer active.")
+
+    answers = dict(test_session.user_answers or {})
+    question_id = str(payload.get("question_id"))
+    selected_option = payload.get("selected_option")
+
+    if question_id:
+        if selected_option is None:
+            answers.pop(question_id, None)
+        else:
+            answers[question_id] = selected_option
+        test_session.user_answers = answers
+        db.commit()
+
+    return {"status": "saved", "user_answers": test_session.user_answers}
+
+
+@router.post("/test/{test_session_id}/submit", response_model=AptitudeTestResultResponse)
+def submit_test_session(test_session_id: int, submit_in: AptitudeTestSubmitRequest, db: Session = Depends(get_db)):
+    test_session = db.query(AptitudeTestSession).filter(AptitudeTestSession.id == test_session_id).first()
+    if not test_session:
+        raise HTTPException(status_code=404, detail="Test session not found")
+
+    now = datetime.utcnow()
+    grace_seconds = 15
+    is_expired = now > (test_session.deadline + timedelta(seconds=grace_seconds))
+
+    # Merge answers
+    answers = dict(test_session.user_answers or {})
+    answers.update(submit_in.answers or {})
+
+    # Fetch questions
+    questions = db.query(AptitudeQuestion).filter(AptitudeQuestion.id.in_(test_session.question_ids)).all()
+    q_map = {q.id: q for q in questions}
+
+    correct_count = 0
+    total_questions = len(test_session.question_ids)
+
+    section_stats = {
+        "quant": {"total": 0, "correct": 0},
+        "logical": {"total": 0, "correct": 0},
+        "verbal": {"total": 0, "correct": 0},
+        "technical": {"total": 0, "correct": 0},
+    }
+
+    review_items: List[AptitudeQuestionReviewItem] = []
+
+    for q_id in test_session.question_ids:
+        q = q_map.get(q_id)
+        if not q:
+            continue
+
+        cat_lower = (q.category or "").lower()
+        if "quant" in cat_lower:
+            sec_key = "quant"
+        elif "logic" in cat_lower:
+            sec_key = "logical"
+        elif "verbal" in cat_lower:
+            sec_key = "verbal"
+        else:
+            sec_key = "technical"
+
+        section_stats[sec_key]["total"] += 1
+
+        user_ans = answers.get(str(q_id))
+        is_correct = bool(user_ans and user_ans.strip() == q.correct_answer.strip())
+
+        if is_correct:
+            correct_count += 1
+            section_stats[sec_key]["correct"] += 1
+
+        review_items.append(
+            AptitudeQuestionReviewItem(
+                id=q.id,
+                question=q.question,
+                options=q.options,
+                user_answer=user_ans,
+                correct_answer=q.correct_answer,
+                is_correct=is_correct,
+                category=q.category,
+                difficulty=q.difficulty,
+                explanation=q.explanation,
+            )
+        )
+
+    percentage = round((correct_count / max(1, total_questions)) * 100, 2)
+
+    section_scores = {}
+    for sec_key, stats in section_stats.items():
+        if stats["total"] > 0:
+            section_scores[sec_key] = round((stats["correct"] / stats["total"]) * 100, 2)
+        else:
+            section_scores[sec_key] = percentage
+
+    strengths = []
+    weaknesses = []
+    for sec_key, score_val in section_scores.items():
+        label = sec_key.capitalize()
+        if score_val >= 70:
+            strengths.append(f"{label} Proficiency")
+        elif score_val < 50:
+            weaknesses.append(f"{label} Practice Needed")
+
+    if not strengths:
+        strengths = ["Technical Readiness"]
+    if not weaknesses:
+        weaknesses = ["Time Management"]
+
+    final_status = "expired" if is_expired else "completed"
+
+    test_session.status = final_status
+    test_session.submitted_at = now
+    test_session.user_answers = answers
+    test_session.total_score = percentage
+    test_session.section_scores = section_scores
+
+    # Sync with AptitudeResult so UnifiedDashboard updates immediately
+    result_record = AptitudeResult(
+        session_id=test_session.session_id,
+        section_scores=section_scores,
+        strengths=strengths,
+        weaknesses=weaknesses,
+        total_score=percentage,
+        completed_at=now,
+    )
+    db.add(result_record)
+    db.commit()
+    db.refresh(test_session)
+
+    return AptitudeTestResultResponse(
+        test_session_id=test_session.id,
+        session_id=test_session.session_id,
+        total_score=percentage,
+        percentage=percentage,
+        correct_count=correct_count,
+        total_questions=total_questions,
+        section_scores=section_scores,
+        strengths=strengths,
+        weaknesses=weaknesses,
+        status=final_status,
+        submitted_at=now,
+        question_review=review_items,
+    )
