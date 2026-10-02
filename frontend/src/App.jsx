@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import ProfileSetup from './components/profile/ProfileSetup';
 import UnifiedDashboard from './components/dashboard/UnifiedDashboard';
 import ResumeStudioPage from './components/resume/ResumeStudioPage';
+import QuestionBank from './components/aptitude/QuestionBank';
+import AptitudeQuiz from './components/aptitude/AptitudeQuiz';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
 import {
   LayoutDashboard,
@@ -24,7 +26,7 @@ import {
 } from 'lucide-react';
 
 function AppContent() {
-  const [view, setView] = useState('dashboard'); // 'dashboard' | 'setup' | 'resume'
+  const [view, setView] = useState('dashboard'); // 'dashboard' | 'setup' | 'resume' | 'aptitude_bank' | 'aptitude_quiz'
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
@@ -204,20 +206,33 @@ function AppContent() {
                 </div>
               </button>
 
-              {/* Aptitude Practice */}
+              {/* Aptitude Question Bank */}
               <button
-                onClick={() => handleNav('dashboard')}
+                onClick={() => handleNav('aptitude_bank')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                  isDark
-                    ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  view === 'aptitude_bank' || view === 'aptitude_quiz'
+                    ? isDark
+                      ? 'bg-gradient-to-r from-cyan-500/15 to-indigo-500/15 text-cyan-400 border border-cyan-500/30 shadow-sm'
+                      : 'bg-gradient-to-r from-cyan-50 to-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs font-bold'
+                    : isDark
+                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <BrainCircuit className="w-4 h-4 text-emerald-500" />
-                  <span>Aptitude Practice</span>
+                  <BrainCircuit className={`w-4 h-4 ${
+                    view === 'aptitude_bank' || view === 'aptitude_quiz'
+                      ? isDark ? 'text-cyan-400' : 'text-indigo-600'
+                      : 'text-emerald-500'
+                  }`} />
+                  <span>Aptitude Bank</span>
                 </div>
-                <span className={`text-[10px] font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>86%</span>
+                <div className="flex items-center gap-1.5">
+                  <span className={`text-[10px] font-bold ${isDark ? 'text-emerald-400' : 'text-emerald-600'}`}>Q-Bank</span>
+                  {(view === 'aptitude_bank' || view === 'aptitude_quiz') && (
+                    <span className={`w-1.5 h-1.5 rounded-full ${isDark ? 'bg-cyan-400 shadow-sm shadow-cyan-400' : 'bg-indigo-600'}`}></span>
+                  )}
+                </div>
               </button>
 
               {/* Mock Interview */}
@@ -573,10 +588,26 @@ function AppContent() {
                 onGoToSetup={() => setView('setup')}
                 onNavigate={handleNav}
               />
+            ) : view === 'aptitude_bank' ? (
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+                <QuestionBank
+                  onStartQuiz={() => handleNav('aptitude_quiz')}
+                />
+              </div>
+            ) : view === 'aptitude_quiz' ? (
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+                <AptitudeQuiz
+                  sessionId={1}
+                  onBackToBank={() => handleNav('aptitude_bank')}
+                  onQuizCompleted={() => handleNav('dashboard')}
+                />
+              </div>
             ) : (
               <UnifiedDashboard
                 sessionId={1}
                 onResetProfile={() => setView('setup')}
+                onOpenAptitudeBank={() => handleNav('aptitude_bank')}
+                onOpenAptitudeQuiz={() => handleNav('aptitude_quiz')}
               />
             )}
           </main>
@@ -595,6 +626,10 @@ function AppContent() {
             <div className={`flex items-center gap-4 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
               <button onClick={() => handleNav('dashboard')} className="hover:text-cyan-500 transition">
                 Dashboard
+              </button>
+              <span>•</span>
+              <button onClick={() => handleNav('aptitude_bank')} className="hover:text-cyan-500 transition">
+                Aptitude Bank
               </button>
               <span>•</span>
               <button onClick={() => handleNav('resume')} className="hover:text-cyan-500 transition">

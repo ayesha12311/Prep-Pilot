@@ -67,9 +67,13 @@ const FALLBACK_DASHBOARD = {
   }
 };
 
-export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
+export default function UnifiedDashboard({
+  sessionId = 1,
+  onResetProfile,
+  onOpenAptitudeBank,
+  onOpenAptitudeQuiz
+}) {
   const { isDark } = useTheme();
-
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -885,9 +889,35 @@ export default function UnifiedDashboard({ sessionId = 1, onResetProfile }) {
               </div>
             ) : (
               <div className={`text-xs italic py-6 text-center ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-                Module not completed yet. Click &quot;Simulate Test&quot; to test quantitative and technical abilities.
+                Module not completed yet. Click &quot;Simulate Test&quot; to test quantitative and technical abilities, or start practicing below.
               </div>
             )}
+
+            {/* Aptitude Actions Footer */}
+            <div className={`pt-4 border-t mt-4 flex flex-col sm:flex-row gap-2.5 ${
+              isDark ? 'border-slate-800/80' : 'border-slate-100'
+            }`}>
+              {onOpenAptitudeQuiz && (
+                <button
+                  onClick={onOpenAptitudeQuiz}
+                  className="flex-1 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl transition shadow flex items-center justify-center gap-1.5"
+                >
+                  <span>🚀 {aptitude_report ? 'Retake Aptitude Quiz' : 'Take Aptitude Quiz'}</span>
+                </button>
+              )}
+              {onOpenAptitudeBank && (
+                <button
+                  onClick={onOpenAptitudeBank}
+                  className={`flex-1 py-2 rounded-xl text-xs font-semibold transition border flex items-center justify-center gap-1.5 ${
+                    isDark
+                      ? 'bg-slate-800/80 hover:bg-slate-700/80 text-emerald-400 border-emerald-900/40'
+                      : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                  }`}
+                >
+                  <span>📚 Browse Question Bank</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* 🎙️ Module 3: Mock Interview Report */}
