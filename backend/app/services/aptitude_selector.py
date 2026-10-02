@@ -8,11 +8,14 @@ Selects a tailored, balanced set of aptitude questions based on:
 4. Target question count (default 10)
 
 Principles:
-- Deterministic and rule-based (no randomness/LLM hallucination).
 - Maintains campus/industry balance: foundational placement aptitude (Quantitative,
   Logical Reasoning, Verbal Ability) + JD-weighted technical domain questions.
 - Prioritizes questions tagged with the candidate's target role.
-- Dynamic shortfall reallocation ensures the exact requested question count is met.
+- Hybrid sourcing: curated DB questions are used first; if a category has insufficient
+  coverage, Member 4's LLM pipeline (ensure_questions) generates the exact shortfall
+  for that category and persists it to the DB before the test begins.
+- Generic shortfall reallocation from other DB categories acts as a secondary safety
+  net when the LLM is also unavailable.
 """
 
 from typing import Dict, List, Optional, Tuple
@@ -179,21 +182,30 @@ def select_questions_for_jd(
     difficulty: str = "All",
 ) -> List[AptitudeQuestion]:
     """
-    Selects exactly `num_questions` from the question bank matching JD weights,
-    target role tags, and difficulty preference.
+    Selects exactly `num_questions` aptitude questions using hybrid sourcing:
+    - Curated DB questions are used first for each category quota.
+    - If a category has insufficient DB coverage, the exact shortfall is generated
+      by Member 4's LLM pipeline (ensure_questions) and persisted before the test
+      starts, so they receive normal AptitudeQuestion IDs.
+    - A secondary reallocation pass fills any remaining gap using DB questions from
+      other categories when the LLM is also unavailable.
     """
-    all_db_questions: List[AptitudeQuestion] = db.query(AptitudeQuestion).all()
-    if not all_db_questions:
-        return []
+    # Local import to avoid circular dependencies at module load time
+    from app.services.llm_question_service import ensure_questions  # noqa: PLC0415
 
-    target_count = min(num_questions, len(all_db_questions))
+    all_db_questions: List[AptitudeQuestion] = db.query(AptitudeQuestion).all()
+
+    # Calculate quotas first so we know the true target even when the bank is empty
+    target_count = num_questions
     quotas = extract_jd_category_weights(job_description, target_role, target_count)
 
     selected: List[AptitudeQuestion] = []
-    selected_ids = set()
+    selected_ids: set = set()
 
     role_str = (target_role or "").strip().lower()
     diff_str = (difficulty or "All").strip().capitalize()
+    # Map "All" to None so ensure_questions receives a usable difficulty string
+    llm_difficulty = None if diff_str == "All" else diff_str
 
     # Helper scoring function for individual question suitability
     def question_suitability(q: AptitudeQuestion) -> Tuple[int, int, int]:
@@ -218,7 +230,9 @@ def select_questions_for_jd(
         return (role_score, diff_score, -q.id)
 
     # 1. Primary pass: satisfy each category's quota
-    shortfall = 0
+    #    If the DB is short for a category, call ensure_questions for the exact
+    #    category shortfall so LLM-generated questions are stored and returned.
+    generic_shortfall = 0  # residual gap if LLM is also unavailable
     for category, quota in quotas.items():
         candidates = [
             q for q in all_db_questions
@@ -231,23 +245,53 @@ def select_questions_for_jd(
             selected.append(q)
             selected_ids.add(q.id)
 
-        if take_count < quota:
-            shortfall += (quota - take_count)
+        category_shortfall = quota - take_count
+        if category_shortfall > 0:
+            # --- Hybrid: invoke LLM pipeline for the exact per-category shortfall ---
+            try:
+                generated = ensure_questions(
+                    db=db,
+                    category=category,
+                    count=category_shortfall,
+                    difficulty=llm_difficulty,
+                    role=target_role,
+                    jd_text=job_description or "",
+                )
+                # ensure_questions already checked its own DB pool; only append
+                # questions we have not already selected (it may return curated rows
+                # that the selector hasn't seen yet because all_db_questions is a
+                # snapshot taken before this call).
+                new_from_llm = [
+                    q for q in generated if q.id not in selected_ids
+                ][:category_shortfall]
+                for q in new_from_llm:
+                    selected.append(q)
+                    selected_ids.add(q.id)
+                # If LLM still couldn't cover the full shortfall, count the rest
+                # for the generic fallback below
+                remaining_gap = category_shortfall - len(new_from_llm)
+                generic_shortfall += remaining_gap
+            except Exception:  # LLM unavailable or unknown category
+                generic_shortfall += category_shortfall
 
-    # 2. Shortfall reallocation pass: fill remaining slots from any remaining available questions
-    if shortfall > 0:
+    # 2. Secondary reallocation pass: fill any remaining gap from DB questions in
+    #    other categories (covers the case where the LLM is also unavailable).
+    if generic_shortfall > 0:
+        # Refresh the view of available questions after potential LLM inserts
+        all_db_questions = db.query(AptitudeQuestion).all()
         remaining_candidates = [
             q for q in all_db_questions
             if q.id not in selected_ids
         ]
         remaining_candidates.sort(key=question_suitability, reverse=True)
 
-        for q in remaining_candidates[:shortfall]:
+        for q in remaining_candidates[:generic_shortfall]:
             selected.append(q)
             selected_ids.add(q.id)
 
-    # 3. Final safety check: ensure exact count if bank has enough questions
+    # 3. Final safety check: top up if still short (extremely rare edge case)
     if len(selected) < target_count:
+        all_db_questions = db.query(AptitudeQuestion).all()
         for q in all_db_questions:
             if q.id not in selected_ids:
                 selected.append(q)
