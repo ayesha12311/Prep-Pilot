@@ -1,4 +1,4 @@
-﻿"""
+"""
 LLM-powered question generation, validation and explanations for the Aptitude module.
 
 Public API:
@@ -247,8 +247,17 @@ def ensure_questions(
     if new_rows:
         db.flush()  # assigns ids so metadata can reference them
         for r in new_rows:
-            db.add(GeneratedQuestionMeta(question_id=r.id, source="llm", is_validated=True))
-        db.commit()
+            # Guard against duplicate meta records (e.g. when SQLite reuses a
+            # previously deleted question's ID — the meta row may still exist).
+            existing_meta = db.query(GeneratedQuestionMeta).filter_by(question_id=r.id).first()
+            if not existing_meta:
+                db.add(GeneratedQuestionMeta(question_id=r.id, source="llm", is_validated=True))
+        try:
+            db.commit()
+        except Exception as e:
+            logger.warning("Meta insert failed, rolling back meta only: %s", e)
+            db.rollback()
+            db.commit()  # commit the question rows without meta
         for r in new_rows:
             db.refresh(r)
     return pool + new_rows
