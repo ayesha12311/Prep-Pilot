@@ -3,6 +3,7 @@ import ProfileSetup from './components/profile/ProfileSetup';
 import UnifiedDashboard from './components/dashboard/UnifiedDashboard';
 import ResumeStudioPage from './components/resume/ResumeStudioPage';
 import { ThemeProvider, useTheme } from './context/ThemeContext';
+import AptitudeReport from './components/aptitude/AptitudeReport';
 import {
   LayoutDashboard,
   UserCheck,
@@ -206,7 +207,7 @@ function AppContent() {
 
               {/* Aptitude Practice */}
               <button
-                onClick={() => handleNav('dashboard')}
+                onClick={() => handleNav('aptitude')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
                   isDark
                     ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
@@ -567,7 +568,9 @@ function AppContent() {
                 onProfileComplete={() => setView('dashboard')}
                 onCancel={() => setView('dashboard')}
               />
-            ) : view === 'resume' ? (
+              ) : view === 'aptitude' ? (
+         <AptitudeReport />
+           ) : view === 'resume' ? (
               <ResumeStudioPage
                 sessionId={1}
                 onGoToSetup={() => setView('setup')}
