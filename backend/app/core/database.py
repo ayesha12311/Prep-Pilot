@@ -29,9 +29,10 @@ def ensure_sqlite_columns():
     try:
         conn = sqlite3.connect(db_path)
         c = conn.cursor()
-        existing = [col[1] for col in c.execute("PRAGMA table_info(resume_reports)").fetchall()]
-        if existing:
-            needed = [
+        # Check resume_reports
+        existing_resume = [col[1] for col in c.execute("PRAGMA table_info(resume_reports)").fetchall()]
+        if existing_resume:
+            needed_resume = [
                 ("score_breakdown", "JSON"),
                 ("underrepresented_skills", "JSON"),
                 ("resume_issues", "JSON"),
@@ -39,10 +40,30 @@ def ensure_sqlite_columns():
                 ("certifications", "JSON"),
                 ("analysis_metadata", "JSON"),
             ]
-            for col, col_type in needed:
-                if col not in existing:
+            for col, col_type in needed_resume:
+                if col not in existing_resume:
                     c.execute(f"ALTER TABLE resume_reports ADD COLUMN {col} {col_type}")
             conn.commit()
+
+        # Check aptitude_results
+        existing_aptitude = [col[1] for col in c.execute("PRAGMA table_info(aptitude_results)").fetchall()]
+        if existing_aptitude:
+            needed_aptitude = [
+                ("total_questions", "INTEGER DEFAULT 0"),
+                ("attempted_questions", "INTEGER DEFAULT 0"),
+                ("unattempted_questions", "INTEGER DEFAULT 0"),
+                ("correct_answers", "INTEGER DEFAULT 0"),
+                ("incorrect_answers", "INTEGER DEFAULT 0"),
+                ("accuracy", "REAL DEFAULT 0.0"),
+                ("time_taken_seconds", "INTEGER DEFAULT 0"),
+                ("category_scores", "JSON"),
+                ("answers_summary", "JSON"),
+            ]
+            for col, col_type in needed_aptitude:
+                if col not in existing_aptitude:
+                    c.execute(f"ALTER TABLE aptitude_results ADD COLUMN {col} {col_type}")
+            conn.commit()
+
         conn.close()
     except Exception as e:
         print(f"[Database] SQLite schema check warning: {e}")
