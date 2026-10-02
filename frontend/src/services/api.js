@@ -94,5 +94,115 @@ export const api = {
     const res = await fetch(`${API_BASE_URL}/profile/${sessionId}`);
     if (!res.ok) throw new Error((await res.json()).detail || 'Profile fetch failed');
     return res.json();
+  },
+
+  // --- MEMBER 1: APTITUDE QUESTION BANK APIS ---
+
+  async getAptitudeQuestions(filters = {}) {
+    const queryParams = new URLSearchParams();
+    if (filters.category && filters.category !== 'All') queryParams.append('category', filters.category);
+    if (filters.difficulty && filters.difficulty !== 'All') queryParams.append('difficulty', filters.difficulty);
+    if (filters.role && filters.role !== 'All') queryParams.append('role', filters.role);
+    if (filters.limit) queryParams.append('limit', filters.limit);
+    if (filters.offset) queryParams.append('offset', filters.offset);
+
+    const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions${queryString}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch aptitude questions');
+    return res.json();
+  },
+
+  async getAptitudeQuestion(id) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions/${id}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Question not found');
+    return res.json();
+  },
+
+  async createAptitudeQuestion(data) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to create question');
+    return res.json();
+  },
+
+  async updateAptitudeQuestion(id, data) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions/${id}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data)
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to update question');
+    return res.json();
+  },
+
+  async deleteAptitudeQuestion(id) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions/${id}`, {
+      method: 'DELETE'
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to delete question');
+    return res.json();
+  },
+
+  async getRandomAptitudeQuestions(filters = {}) {
+    const queryParams = new URLSearchParams();
+    if (filters.category && filters.category !== 'All') queryParams.append('category', filters.category);
+    if (filters.difficulty && filters.difficulty !== 'All') queryParams.append('difficulty', filters.difficulty);
+    if (filters.role && filters.role !== 'All') queryParams.append('role', filters.role);
+    if (filters.limit) queryParams.append('limit', filters.limit || 10);
+
+    const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions/random${queryString}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch random aptitude questions');
+    return res.json();
+  },
+
+  // --- MEMBER 2: TIMED TEST ENGINE & JD SELECTION APIS ---
+
+  async startAptitudeTest({ sessionId = 1, numQuestions = 10, difficulty = 'All', durationMinutes = 10, forceNew = false } = {}) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        session_id: sessionId,
+        num_questions: numQuestions,
+        difficulty: difficulty,
+        duration_minutes: durationMinutes,
+        force_new: forceNew
+      })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to start aptitude test');
+    return res.json();
+  },
+
+  async getAptitudeTestSession(testSessionId) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}`);
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch test session');
+    return res.json();
+  },
+
+  async saveAptitudeTestAnswer(testSessionId, questionId, selectedOption) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}/save-answer`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        question_id: String(questionId),
+        selected_option: selectedOption
+      })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to save answer');
+    return res.json();
+  },
+
+  async submitAptitudeTest(testSessionId, answers = {}) {
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ answers })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Failed to submit aptitude test');
+    return res.json();
   }
 };
