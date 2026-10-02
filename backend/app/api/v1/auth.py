@@ -1,13 +1,34 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy.orm import Session
-from app.core.database import get_db
-from app.core.security import verify_password, get_password_hash, create_access_token
-from app.models.user import User
-from app.models.session import Session as CandidateSession
-from app.schemas.auth import UserCreate, UserLogin, TokenResponse, UserResponse
+from datetime import datetime, timedelta
 import uuid
 
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+
+from app.core.database import get_db
+from app.core.security import (
+    verify_password,
+    get_password_hash,
+    create_access_token,
+    generate_reset_token,
+    hash_reset_token,
+)
+from app.models.user import User
+from app.models.session import Session as CandidateSession
+from app.models.password_reset_token import PasswordResetToken
+from app.schemas.auth import (
+    UserCreate,
+    UserLogin,
+    TokenResponse,
+    UserResponse,
+    ForgotPasswordRequest,
+    ResetPasswordRequest,
+    MessageResponse,
+)
+
 router = APIRouter(prefix="/auth", tags=["Authentication"])
+
+RESET_TOKEN_EXPIRE_MINUTES = 30
+
 
 @router.post("/register", response_model=TokenResponse)
 def register(user_in: UserCreate, db: Session = Depends(get_db)):
@@ -17,7 +38,7 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Email address is already registered."
         )
-    
+
     hashed_pwd = get_password_hash(user_in.password)
     new_user = User(
         email=user_in.email,
@@ -28,7 +49,6 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
     db.commit()
     db.refresh(new_user)
 
-    # Create session
     session_token = str(uuid.uuid4())
     new_session = CandidateSession(user_id=new_user.id, session_token=session_token)
     db.add(new_session)
@@ -40,6 +60,7 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
         user=UserResponse.model_validate(new_user)
     )
 
+
 @router.post("/login", response_model=TokenResponse)
 def login(credentials: UserLogin, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == credentials.email).first()
@@ -49,8 +70,10 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
             detail="Invalid email or password."
         )
 
-    # Ensure active session exists
-    active_session = db.query(CandidateSession).filter(CandidateSession.user_id == user.id, CandidateSession.status == "active").first()
+    active_session = db.query(CandidateSession).filter(
+        CandidateSession.user_id == user.id,
+        CandidateSession.status == "active"
+    ).first()
     if not active_session:
         session_token = str(uuid.uuid4())
         active_session = CandidateSession(user_id=user.id, session_token=session_token)
@@ -62,3 +85,57 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
         access_token=token,
         user=UserResponse.model_validate(user)
     )
+
+
+@router.post("/forgot-password", response_model=MessageResponse)
+def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db)):
+    user = db.query(User).filter(User.email == payload.email).first()
+    generic_message = MessageResponse(message="If that email is registered, a reset link has been sent.")
+
+    if not user:
+        return generic_message
+
+    # NEW: cancel any older unused links for this user
+    db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.used == False
+    ).update({"used": True})
+
+    raw_token = generate_reset_token()
+    token_hash = hash_reset_token(raw_token)
+    expires_at = datetime.utcnow() + timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES)
+
+    reset_row = PasswordResetToken(
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+    )
+    db.add(reset_row)
+    db.commit()
+
+    reset_link = f"http://localhost:3000/reset-password?token={raw_token}"
+    print(f"\n[DEV] Password reset link for {user.email}:\n{reset_link}\n")
+
+    return generic_message
+
+
+@router.post("/reset-password", response_model=MessageResponse)
+def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db)):
+    token_hash = hash_reset_token(payload.token)
+    reset_row = db.query(PasswordResetToken).filter(
+        PasswordResetToken.token_hash == token_hash,
+        PasswordResetToken.used == False,
+    ).first()
+
+    if not reset_row or reset_row.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link.")
+
+    user = db.query(User).filter(User.id == reset_row.user_id).first()
+    if not user:
+        raise HTTPException(status_code=400, detail="Invalid or expired reset link.")
+
+    user.hashed_password = get_password_hash(payload.new_password)
+    reset_row.used = True
+    db.commit()
+
+    return MessageResponse(message="Password has been reset successfully. You can now log in.")

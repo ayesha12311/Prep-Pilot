@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Smooth transition for theme colors */
+html {
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
