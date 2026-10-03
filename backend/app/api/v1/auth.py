@@ -4,6 +4,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.security import (
     verify_password,
@@ -24,10 +25,9 @@ from app.schemas.auth import (
     ResetPasswordRequest,
     MessageResponse,
 )
+from app.services.email_service import send_reset_email
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
-
-RESET_TOKEN_EXPIRE_MINUTES = 30
 
 
 @router.post("/register", response_model=TokenResponse)
@@ -103,7 +103,7 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
 
     raw_token = generate_reset_token()
     token_hash = hash_reset_token(raw_token)
-    expires_at = datetime.utcnow() + timedelta(minutes=RESET_TOKEN_EXPIRE_MINUTES)
+    expires_at = datetime.utcnow() + timedelta(minutes=settings.RESET_TOKEN_EXPIRE_MINUTES)
 
     reset_row = PasswordResetToken(
         user_id=user.id,
@@ -113,8 +113,8 @@ def forgot_password(payload: ForgotPasswordRequest, db: Session = Depends(get_db
     db.add(reset_row)
     db.commit()
 
-    reset_link = f"http://localhost:3000/reset-password?token={raw_token}"
-    print(f"\n[DEV] Password reset link for {user.email}:\n{reset_link}\n")
+    reset_link = f"{settings.FRONTEND_URL}/reset-password?token={raw_token}"
+    send_reset_email(user.email, reset_link)
 
     return generic_message
 

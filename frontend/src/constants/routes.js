@@ -1,0 +1,11 @@
+// Develop's view names (used by handleNav / onNavigate) mapped to React Router paths.
+export const VIEW_PATHS = {
+  dashboard: '/dashboard',
+  setup: '/setup',
+  resume: '/resume',
+  aptitude_bank: '/aptitude-bank',
+  aptitude_quiz: '/aptitude-quiz',
+};
+
+export const pathToView = (pathname) =>
+  Object.keys(VIEW_PATHS).find((view) => VIEW_PATHS[view] === pathname) || 'dashboard';

@@ -12,21 +12,37 @@ class Settings(BaseSettings):
     # SQLite default for local development, easily swappable to PostgreSQL
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./prep_pilot.db")
 
+        # --- LLM layer (aptitude question generation, explanations, etc.) ---
+    # LLM_PROVIDER: gemini | groq | openrouter | ollama
+    LLM_PROVIDER: str = "gemini"
+    LLM_API_KEY: str = ""
+    LLM_MODEL: str = ""                 # optional: a preferred model that is tried FIRST. Empty = fully automatic
+    LLM_AUTO_MODELS: bool = True        # discover every usable model on the key and fall through them
+    LLM_FALLBACK_MODELS: str = ""       # optional extra models, comma-separated
+    LLM_MAX_MODELS_PER_CALL: int = 8    # stop after trying this many models in one call
+    LLM_BASE_URL: str = ""
+    LLM_TIMEOUT_SECONDS: int = 60
+    LLM_MAX_RETRIES: int = 2            # attempts per model ONLY when just one model is available
+
     # Frontend address - used in reset-password links and Google login redirects
     FRONTEND_URL: str = "http://localhost:3000"
 
     # Password reset
     RESET_TOKEN_EXPIRE_MINUTES: int = 30
-    RESET_REQUEST_COOLDOWN_SECONDS: int = 60
-    PASSWORD_MIN_LENGTH: int = 8
+    RESET_REQUEST_COOLDOWN_SECONDS: int = 60  # TODO: not enforced yet
+    PASSWORD_MIN_LENGTH: int = 8              # TODO: schemas currently hardcode min_length=8
 
-    # Email (SMTP) - leave SMTP_HOST empty to print reset links in the terminal
+    # Email - reset emails are sent via SendGrid (email_service.py).
+    # Leave SENDGRID_API_KEY empty to print reset links in the terminal instead.
+    SENDGRID_API_KEY: str = ""
+    EMAIL_FROM: str = "Prep-Pilot <no-reply@prep-pilot.local>"
+
+    # TODO (lead decision): SMTP settings are not used yet - email_service only supports SendGrid.
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_USE_TLS: bool = True
-    EMAIL_FROM: str = "Prep-Pilot <no-reply@prep-pilot.local>"
 
     # Google OAuth (real values come from .env)
     GOOGLE_CLIENT_ID: str = ""

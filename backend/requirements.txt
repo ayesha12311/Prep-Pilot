@@ -12,6 +12,5 @@ pymupdf>=1.22.0
 python-docx>=0.8.11
 pytest>=7.0.0
 httpx>=0.24.0
-authlib
-httpx
-itsdangerous
+authlib>=1.3.0
+itsdangerous>=2.1.0

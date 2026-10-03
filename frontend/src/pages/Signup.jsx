@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
@@ -13,14 +13,55 @@ import {
   PrepPilotLogo,
 } from '../components/Icons';
 
-
 // Backend address for Google/GitHub/Microsoft login (must be "localhost", not 127.0.0.1)
 const OAUTH_BASE = import.meta.env.VITE_OAUTH_BASE_URL || 'http://localhost:8000/api/v1';
+
+/* ---------- small inline icons for the feature list ---------- */
+const DocIcon = () => (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+  </svg>
+);
+const ChartIcon = () => (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+  </svg>
+);
+const PeopleIcon = () => (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+  </svg>
+);
+const TrendIcon = () => (
+  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+  </svg>
+);
+
+/* ---------- content that changes with the theme ---------- */
+const LIGHT_FEATURES = [
+  { icon: <DocIcon />, title: 'Resume Analysis', text: 'Get ATS insights and improvement tips', tile: 'bg-sky-100 text-sky-600' },
+  { icon: <ChartIcon />, title: 'Aptitude Practice', text: 'Role-specific tests with AI', tile: 'bg-purple-100 text-purple-600' },
+  { icon: <PeopleIcon />, title: 'Mock Interviews', text: 'Practice with AI or real interviewers', tile: 'bg-emerald-100 text-emerald-600' },
+  { icon: <TrendIcon />, title: 'Track Your Progress', text: 'Detailed reports and readiness score', tile: 'bg-orange-100 text-orange-500' },
+];
+
+const DARK_FEATURES = [
+  { icon: <DocIcon />, title: 'JD-driven insights', text: 'Tailored to your dream role', tile: 'bg-slate-800/80 text-sky-400 ring-1 ring-slate-700/60' },
+  { icon: <ChartIcon />, title: 'Practice with AI', text: 'Aptitude tests & mock interviews', tile: 'bg-slate-800/80 text-purple-400 ring-1 ring-slate-700/60' },
+  { icon: <PeopleIcon />, title: 'Track your growth', text: 'Detailed reports and recommendations', tile: 'bg-slate-800/80 text-teal-400 ring-1 ring-slate-700/60' },
+];
 
 export default function Signup() {
   const { signup } = useAuth();
   const { toggleTheme, isDark } = useTheme();
   const navigate = useNavigate();
+
+  // Hide the browser's right-side scrollbar on this page (scrolling still works)
+  useEffect(() => {
+    document.documentElement.classList.add('hide-scrollbar');
+    return () => document.documentElement.classList.remove('hide-scrollbar');
+  }, []);
 
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
@@ -37,24 +78,11 @@ export default function Signup() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [socialNotice, setSocialNotice] = useState('');
 
-  // Live password validation checklist
-  const criteria = {
-    length: password.length >= 8,
-    uppercase: /[A-Z]/.test(password),
-    number: /[0-9]/.test(password),
-    special: /[^A-Za-z0-9]/.test(password),
-  };
-
   const validateForm = () => {
     const errors = {};
 
-    if (!firstName.trim()) {
-      errors.firstName = 'First name is required.';
-    }
-
-    if (!lastName.trim()) {
-      errors.lastName = 'Last name is required.';
-    }
+    if (!firstName.trim()) errors.firstName = 'First name is required.';
+    if (!lastName.trim()) errors.lastName = 'Last name is required.';
 
     if (!email.trim()) {
       errors.email = 'Email address is required.';
@@ -74,9 +102,7 @@ export default function Signup() {
       errors.confirmPassword = 'Passwords do not match.';
     }
 
-    if (!agreeTerms) {
-      errors.agreeTerms = 'You must agree to the Terms of Service.';
-    }
+    if (!agreeTerms) errors.agreeTerms = 'You must agree to the Terms of Service.';
 
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
@@ -87,9 +113,7 @@ export default function Signup() {
     setErrorMessage('');
     setSocialNotice('');
 
-    if (!validateForm()) {
-      return;
-    }
+    if (!validateForm()) return;
 
     setLoading(true);
     try {
@@ -99,9 +123,7 @@ export default function Signup() {
     } catch (err) {
       if (err.response) {
         if (err.response.status === 400 || err.response.status === 409) {
-          setErrorMessage(
-            err.response.data?.detail || 'An account with this email already exists.'
-          );
+          setErrorMessage(err.response.data?.detail || 'An account with this email already exists.');
         } else if (err.response.data?.detail) {
           setErrorMessage(
             typeof err.response.data.detail === 'string'
@@ -125,62 +147,66 @@ export default function Signup() {
     setSocialNotice(`${provider} sign-up is a UI placeholder for MVP.`);
   };
 
-  
   // Sign up with Google: if the account doesn't exist, the backend creates it automatically
   const handleGoogleLogin = () => {
     window.location.href = `${OAUTH_BASE}/auth/google/login`;
   };
 
+  /* ---------- reusable class strings ---------- */
+  const muted = isDark ? 'text-slate-400' : 'text-slate-500';
+  const label = `block text-sm font-semibold mb-1.5 ${isDark ? 'text-slate-300' : 'text-slate-700'}`;
+
+  const inputClass = (hasError, extra = '') =>
+    `w-full ${extra} py-2.5 rounded-xl text-base transition-all outline-none border ${
+      hasError
+        ? 'border-rose-500 ring-1 ring-rose-500'
+        : isDark
+        ? 'bg-[#0d1424] border-slate-700/70 text-white placeholder:text-slate-500 focus:border-sky-500 focus:ring-1 focus:ring-sky-500/60'
+        : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500/60'
+    }`;
+
+  const socialBtn = `flex items-center justify-center gap-2.5 py-2.5 px-3 rounded-xl border text-base font-medium transition-all cursor-pointer ${
+    isDark
+      ? 'border-slate-700/70 bg-slate-900/40 hover:bg-slate-800/70 text-slate-200'
+      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-xs'
+  }`;
+
+  const features = isDark ? DARK_FEATURES : LIGHT_FEATURES;
+
+
   return (
     <div
-      className={`min-h-screen transition-colors duration-300 ${
-        isDark
-          ? 'bg-[#0B0F19] text-slate-100'
-          : 'bg-[#F4F7FC] text-slate-900'
-      } flex flex-col justify-between font-sans selection:bg-indigo-500 selection:text-white relative overflow-x-hidden`}
+      className={`relative isolate min-h-screen overflow-hidden font-display transition-colors duration-300 flex flex-col ${
+        isDark ? 'bg-[#10162A] text-slate-100' : 'bg-[#F5F7FD] text-slate-900'
+      } selection:bg-indigo-500 selection:text-white`}
     >
-      {/* Background Soft Organic Ambient Glow */}
-      <div className="absolute inset-0 pointer-events-none overflow-hidden -z-10">
+      {/* ================= Background glows ================= */}
+      <div className="absolute inset-0 -z-10 pointer-events-none overflow-hidden">
         {isDark ? (
           <>
-            <div className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full bg-blue-950/30 blur-[120px]" />
-            <div className="absolute top-1/3 left-1/4 w-[500px] h-[500px] rounded-full bg-indigo-950/20 blur-[130px]" />
-            <div className="absolute -bottom-20 right-0 w-[500px] h-[500px] rounded-full bg-purple-950/25 blur-[120px]" />
+            <div className="absolute -top-40 -left-32 w-[620px] h-[620px] rounded-full bg-indigo-900/30 blur-[140px]" />
+            <div className="absolute top-1/4 left-[35%] w-[520px] h-[520px] rounded-full bg-blue-950/40 blur-[140px]" />
+            <div className="absolute -bottom-32 right-0 w-[560px] h-[560px] rounded-full bg-purple-950/40 blur-[140px]" />
           </>
         ) : (
           <>
-            <div className="absolute -top-40 -left-40 w-[600px] h-[600px] rounded-full bg-sky-100/70 blur-[100px]" />
-            <div className="absolute top-1/4 right-0 w-[650px] h-[650px] rounded-full bg-indigo-100/50 blur-[120px]" />
-            <div className="absolute -bottom-20 left-1/3 w-[500px] h-[500px] rounded-full bg-blue-100/60 blur-[100px]" />
+            <div className="absolute -top-48 left-[38%] w-[560px] h-[560px] rounded-full bg-indigo-100/80 blur-[110px]" />
+            <div className="absolute top-1/3 -left-40 w-[520px] h-[520px] rounded-full bg-sky-100/70 blur-[120px]" />
+            <div className="absolute -bottom-40 right-[-80px] w-[600px] h-[600px] rounded-full bg-purple-100/70 blur-[120px]" />
           </>
         )}
       </div>
 
-      {/* Header */}
-      <header className="w-full max-w-7xl mx-auto px-6 sm:px-10 py-6 flex items-center justify-between z-20">
-        
-        {/* Brand Left */}
+      {/* ================= Header ================= */}
+      <header className="relative z-20 w-full max-w-7xl mx-auto px-6 sm:px-10 py-5 flex items-center justify-between">
         <div className="flex items-center gap-6">
-          <Link to="/" className="flex items-center gap-3 group">
+          <Link to="/" className="flex items-center gap-3">
             <PrepPilotLogo className="w-10 h-10" />
-            <div>
-              <span className="text-xl font-bold tracking-tight">Prep-Pilot</span>
-              <p
-                className={`text-[11px] font-medium tracking-wide ${
-                  isDark ? 'text-slate-400' : 'text-slate-500'
-                }`}
-              >
-                Plan · Practice · Progress
-              </p>
-            </div>
+            <span className="text-2xl font-bold tracking-tight">Prep-Pilot</span>
           </Link>
-
-          {/* Nav links */}
           <nav
-            className={`hidden md:flex items-center gap-6 text-sm font-medium border-l pl-6 ${
-              isDark
-                ? 'border-slate-800 text-slate-400'
-                : 'border-slate-200 text-slate-500'
+            className={`hidden md:flex items-center gap-7 text-base font-medium border-l pl-6 ${
+              isDark ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'
             }`}
           >
             <Link to="/#features" className="hover:text-indigo-500 transition-colors">Plan</Link>
@@ -190,15 +216,12 @@ export default function Signup() {
           </nav>
         </div>
 
-        {/* Right Controls */}
-        <div className="flex items-center gap-4 sm:gap-6">
-          {/* Theme Toggle Icon */}
+        <div className="flex items-center gap-3 sm:gap-5">
+          {/* Theme toggle */}
           <button
             onClick={toggleTheme}
             className={`p-2 rounded-xl transition-all cursor-pointer ${
-              isDark
-                ? 'text-amber-300 hover:bg-slate-800/80'
-                : 'text-slate-600 hover:bg-slate-200/60'
+              isDark ? 'text-amber-300 hover:bg-slate-800/80' : 'text-slate-500 hover:bg-slate-200/60'
             }`}
             title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
             aria-label="Toggle Theme"
@@ -214,50 +237,33 @@ export default function Signup() {
             )}
           </button>
 
-          {/* Already have account prompt & button */}
-          <div className="flex items-center gap-3">
-            <span
-              className={`hidden sm:inline text-xs font-medium ${
-                isDark ? 'text-slate-400' : 'text-slate-500'
-              }`}
-            >
-              Already have an account?
-            </span>
-            <Link
-              to="/login"
-              className={`px-4 py-2 rounded-xl text-xs font-semibold transition-all border flex items-center gap-1 ${
-                isDark
-                  ? 'border-indigo-500/40 text-indigo-300 hover:bg-indigo-950/40'
-                  : 'border-indigo-300 text-indigo-600 bg-white hover:bg-indigo-50/50 shadow-xs'
-              }`}
-            >
-              Log in →
-            </Link>
-          </div>
+          <span className={`hidden sm:inline text-base ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+            Already have an account?
+          </span>
+          <Link
+            to="/login"
+            className={
+              isDark
+                ? 'text-base font-semibold text-sky-400 hover:text-sky-300 transition-colors'
+                : 'px-4 py-2 rounded-xl text-base font-semibold border border-purple-300 text-purple-600 bg-white/70 hover:bg-purple-50 transition-all'
+            }
+          >
+            Log in →
+          </Link>
         </div>
-
       </header>
 
-      {/* Main Container */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-6 sm:px-10 py-6 lg:py-8 flex items-center">
-        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-          
-          {/* LEFT COLUMN: Headlines, Feature Cards & Desk Illustration */}
-          <div className="lg:col-span-7 relative">
-            
-            {/* Tag */}
-            <div className="mb-3">
-              <span
-                className={`text-[11px] font-bold tracking-widest uppercase ${
-                  isDark ? 'text-sky-400' : 'text-indigo-600'
-                }`}
-              >
-                AI-POWERED PLACEMENT PREPARATION
-              </span>
-            </div>
+      {/* ================= Main ================= */}
+      <main className="relative z-10 flex-1 w-full max-w-7xl mx-auto px-6 sm:px-10 pb-10 lg:pb-14 flex items-center">
+        <div className="w-full grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-6 items-center">
 
-            {/* Headline */}
-            <h1 className="text-3xl sm:text-4xl lg:text-[46px] font-extrabold tracking-tight leading-[1.14]">
+          {/* ---------- LEFT: headline, features, illustration ---------- */}
+          <div className="lg:col-span-7 relative">
+            <p className={`text-xs font-semibold uppercase tracking-[0.25em] ${isDark ? 'text-sky-400/90' : 'text-sky-500'}`}>
+              AI-Powered Placement Preparation
+            </p>
+
+            <h1 className="relative z-10 mt-4 text-4xl sm:text-5xl lg:text-[60px] font-bold tracking-tight leading-[1.08]">
               {isDark ? (
                 <>
                   Same You.
@@ -282,197 +288,94 @@ export default function Signup() {
               )}
             </h1>
 
-            {/* Subtitle */}
-            <p
-              className={`mt-4 text-xs sm:text-sm max-w-md leading-relaxed ${
-                isDark ? 'text-slate-400' : 'text-slate-600'
-              }`}
-            >
+            <p className={`relative z-10 mt-5 text-lg leading-relaxed max-w-md ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
               {isDark
                 ? 'Create your account and get started with personalized resume analysis, aptitude practice, and mock interviews — all in one place.'
                 : 'Create your account and get access to personalized practice, AI insights and more.'}
             </p>
 
-            {/* Content Layout: 4 Feature Items + Desk Illustration */}
-            <div className="mt-8 grid grid-cols-1 sm:grid-cols-12 gap-6 items-center">
-              
-              {/* Feature Cards */}
-              <div className="sm:col-span-7 space-y-3">
-                
-                {/* 1. Resume / JD */}
-                <div
-                  className={`flex items-center gap-3.5 p-2.5 rounded-2xl transition-all ${
-                    isDark
-                      ? 'bg-slate-900/60 border border-slate-800/80 hover:border-slate-700'
-                      : 'bg-white/80 border border-slate-100/90 shadow-xs hover:shadow-sm'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-sky-100 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                    </svg>
+            {/* Feature list (kept narrow on large screens so it sits beside the illustration) */}
+            <div className="relative z-10 mt-8 space-y-5 lg:max-w-[52%]">
+              {features.map((f) => (
+                <div key={f.title} className="flex items-center gap-4">
+                  <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${f.tile}`}>
+                    {f.icon}
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold">{isDark ? 'JD-driven insights' : 'Resume Analysis'}</h4>
-                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                      {isDark ? 'Tailored to your dream role' : 'Get ATS insights and improvement tips'}
-                    </p>
+                    <h4 className={`text-base font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>{f.title}</h4>
+                    <p className={`text-sm mt-0.5 ${muted}`}>{f.text}</p>
                   </div>
                 </div>
+              ))}
 
-                {/* 2. Aptitude */}
-                <div
-                  className={`flex items-center gap-3.5 p-2.5 rounded-2xl transition-all ${
-                    isDark
-                      ? 'bg-slate-900/60 border border-slate-800/80 hover:border-slate-700'
-                      : 'bg-white/80 border border-slate-100/90 shadow-xs hover:shadow-sm'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center shrink-0">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold">{isDark ? 'Practice with AI' : 'Aptitude Practice'}</h4>
-                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                      {isDark ? 'Aptitude tests & mock interviews' : 'Role-specific tests with AI'}
-                    </p>
-                  </div>
+              {/* Dark theme: quote card */}
+              {isDark && (
+                <div className="mt-6 max-w-xs rounded-2xl bg-slate-900/60 ring-1 ring-slate-800 px-5 py-4 border-l-2 border-sky-400">
+                  <p className="text-base italic text-slate-300 leading-relaxed">
+                    “A small step today,
+                    <br />
+                    a brighter career tomorrow.”
+                  </p>
+                  <div className="mt-3 w-6 h-px bg-slate-600" />
                 </div>
-
-                {/* 3. Mock Interviews */}
-                <div
-                  className={`flex items-center gap-3.5 p-2.5 rounded-2xl transition-all ${
-                    isDark
-                      ? 'bg-slate-900/60 border border-slate-800/80 hover:border-slate-700'
-                      : 'bg-white/80 border border-slate-100/90 shadow-xs hover:shadow-sm'
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-teal-950/60 text-indigo-600 dark:text-teal-400 flex items-center justify-center shrink-0">
-                    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                    </svg>
-                  </div>
-                  <div>
-                    <h4 className="text-xs font-bold">{isDark ? 'Track your growth' : 'Mock Interviews'}</h4>
-                    <p className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                      {isDark ? 'Detailed reports and recommendations' : 'Practice with AI or real interviewers'}
-                    </p>
-                  </div>
-                </div>
-
-                {/* 4. Track Progress (Light mode) */}
-                {!isDark && (
-                  <div className="flex items-center gap-3.5 p-2.5 rounded-2xl bg-white/80 border border-slate-100/90 shadow-xs">
-                    <div className="w-10 h-10 rounded-xl bg-teal-100 text-teal-600 flex items-center justify-center shrink-0">
-                      <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                      </svg>
-                    </div>
-                    <div>
-                      <h4 className="text-xs font-bold">Track Your Progress</h4>
-                      <p className="text-[11px] text-slate-500">Detailed reports and readiness score</p>
-                    </div>
-                  </div>
-                )}
-
-              </div>
-
-              {/* Desk Illustration */}
-              <div className="sm:col-span-5 flex justify-center items-center">
-                <div className="relative group max-w-[240px] sm:max-w-none">
-                  <img
-                    src={isDark ? '/assets/desk-dark-blended.png' : '/assets/desk-light-blended.png'}
-                    alt="Prep-Pilot Workspace"
-                    className="w-full h-auto object-contain rounded-2xl transition-transform duration-500 group-hover:scale-105 filter drop-shadow-md"
-                    loading="eager"
-                  />
-                </div>
-              </div>
-
-            </div>
-
-            {/* Bottom Playful Text Annotations matching screenshots */}
-            <div className="mt-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
-              <span className={`italic font-serif ${isDark ? 'text-slate-500' : 'text-indigo-400'}`}>
-                {isDark ? (
-                  '"A small step today, a brighter career tomorrow."'
-                ) : (
-                  'Same Goal · Higher You ♡'
-                )}
-              </span>
-              {!isDark && (
-                <span className="text-[10px] tracking-widest text-slate-400 uppercase font-mono">
-                  DISCIPLINE TODAY, OPPORTUNITIES TOMORROW
-                </span>
               )}
             </div>
 
+            {/* Desk illustration: below the text on small screens, behind/right of it on large screens */}
+            <img
+              src={isDark ? '/assets/desk-dark-design.png' : '/assets/desk-light-design.png'}
+              alt="Prep-Pilot study desk"
+              className="relative z-0 block w-full max-w-md mx-auto mt-10 lg:mt-0 lg:absolute lg:-right-24 lg:top-1/2 lg:-translate-y-1/2 lg:w-[66%] lg:max-w-none pointer-events-none select-none"
+              style={{
+                WebkitMaskImage: 'radial-gradient(ellipse 70% 70% at 55% 50%, #000 50%, transparent 100%)',
+                maskImage: 'radial-gradient(ellipse 70% 70% at 55% 50%, #000 50%, transparent 100%)',
+              }}
+              loading="eager"
+            />
           </div>
 
-          {/* RIGHT COLUMN: Floating Signup Card */}
-          <div className="lg:col-span-5 flex justify-center lg:justify-end">
+          {/* ---------- RIGHT: signup card ---------- */}
+          <div className="relative z-10 lg:col-span-5 flex justify-center lg:justify-end">
             <div
-              className={`w-full max-w-[440px] rounded-3xl p-7 sm:p-9 transition-all duration-300 ${
+              className={`w-full max-w-[460px] rounded-3xl p-7 sm:p-8 transition-all duration-300 ${
                 isDark
-                  ? 'bg-[#111827]/90 backdrop-blur-xl border border-slate-800/80 shadow-2xl shadow-black/60'
-                  : 'bg-white border border-slate-100 shadow-[0_20px_60px_-15px_rgba(79,70,229,0.12)]'
+                  ? 'bg-[#121a2e]/90 backdrop-blur-xl border border-slate-700/60 shadow-2xl shadow-black/50'
+                  : 'bg-white/90 backdrop-blur-xl border border-white shadow-[0_24px_70px_-20px_rgba(79,70,229,0.25)]'
               }`}
             >
-              
-              {/* Card Header */}
-              <div className="text-left mb-5">
-                <div className="flex items-center gap-3 mb-3">
-                  <PrepPilotLogo className="w-10 h-10" />
-                  <span className="text-lg font-extrabold tracking-tight">Prep-Pilot</span>
+              {/* Card header */}
+              <div className="text-center mb-6">
+                <div className="flex items-center justify-center gap-3">
+                  <PrepPilotLogo className="w-11 h-11" />
+                  <span className="text-[28px] font-bold tracking-tight">Prep-Pilot</span>
                 </div>
-                <h2 className="text-2xl font-bold tracking-tight">
-                  Create your account
-                </h2>
-                <p
-                  className={`text-xs mt-1 ${
-                    isDark ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  {isDark
-                    ? 'Start your placement preparation journey today.'
-                    : 'Join thousands of students preparing smarter.'}
+                <h2 className="mt-4 text-3xl font-bold tracking-tight">Create your account</h2>
+                <p className={`text-base mt-1 ${muted}`}>
+                  {isDark ? 'Start your placement preparation journey today.' : 'Join thousands of students preparing smarter.'}
                 </p>
               </div>
 
-              {/* Error Notice */}
+              {/* Error / info notices */}
               {errorMessage && (
-                <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex items-center gap-2">
+                <div className="mb-4 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-sm flex items-center gap-2">
                   <span>⚠️</span>
                   <span>{errorMessage}</span>
                 </div>
               )}
-
-              {/* Social Notice */}
               {socialNotice && (
-                <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-xs flex items-center gap-2">
+                <div className="mb-4 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-500 text-sm flex items-center gap-2">
                   <span>ℹ️</span>
                   <span>{socialNotice}</span>
                 </div>
               )}
 
-              {/* Form */}
-              <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
-                
-                {/* 2-Column: First Name & Last Name (with User icons, as in screenshots) */}
+              <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+                {/* First & last name */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label
-                      htmlFor="firstName"
-                      className={`block text-xs font-semibold mb-1 ${
-                        isDark ? 'text-slate-300' : 'text-slate-700'
-                      }`}
-                    >
-                      First name
-                    </label>
+                    <label htmlFor="firstName" className={label}>First name</label>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
                         <UserIcon />
                       </span>
                       <input
@@ -485,32 +388,18 @@ export default function Signup() {
                         }}
                         placeholder="Rachana"
                         disabled={loading}
-                        className={`w-full pl-9 pr-3 py-2.5 rounded-xl text-xs transition-all outline-none border ${
-                          fieldErrors.firstName
-                            ? 'border-rose-500 ring-1 ring-rose-500'
-                            : isDark
-                            ? 'bg-slate-900/80 border-slate-800 text-white placeholder:text-slate-500 focus:border-indigo-500'
-                            : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
-                        }`}
+                        className={inputClass(fieldErrors.firstName, 'pl-10 pr-3')}
+                        autoComplete="given-name"
                         required
                       />
                     </div>
-                    {fieldErrors.firstName && (
-                      <p className="mt-1 text-[10px] text-rose-500">{fieldErrors.firstName}</p>
-                    )}
+                    {fieldErrors.firstName && <p className="mt-1 text-xs text-rose-500">{fieldErrors.firstName}</p>}
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="lastName"
-                      className={`block text-xs font-semibold mb-1 ${
-                        isDark ? 'text-slate-300' : 'text-slate-700'
-                      }`}
-                    >
-                      Last name
-                    </label>
+                    <label htmlFor="lastName" className={label}>Last name</label>
                     <div className="relative">
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
                         <UserIcon />
                       </span>
                       <input
@@ -523,32 +412,18 @@ export default function Signup() {
                         }}
                         placeholder="Bankar"
                         disabled={loading}
-                        className={`w-full pl-9 pr-3 py-2.5 rounded-xl text-xs transition-all outline-none border ${
-                          fieldErrors.lastName
-                            ? 'border-rose-500 ring-1 ring-rose-500'
-                            : isDark
-                            ? 'bg-slate-900/80 border-slate-800 text-white placeholder:text-slate-500 focus:border-indigo-500'
-                            : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
-                        }`}
+                        className={inputClass(fieldErrors.lastName, 'pl-10 pr-3')}
+                        autoComplete="family-name"
                         required
                       />
                     </div>
-                    {fieldErrors.lastName && (
-                      <p className="mt-1 text-[10px] text-rose-500">{fieldErrors.lastName}</p>
-                    )}
+                    {fieldErrors.lastName && <p className="mt-1 text-xs text-rose-500">{fieldErrors.lastName}</p>}
                   </div>
                 </div>
 
-                {/* Email address */}
+                {/* Email */}
                 <div>
-                  <label
-                    htmlFor="signup-email"
-                    className={`block text-xs font-semibold mb-1 ${
-                      isDark ? 'text-slate-300' : 'text-slate-700'
-                    }`}
-                  >
-                    Email address
-                  </label>
+                  <label htmlFor="signup-email" className={label}>Email address</label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
                       <MailIcon />
@@ -563,32 +438,17 @@ export default function Signup() {
                       }}
                       placeholder="you@example.com"
                       disabled={loading}
-                      className={`w-full pl-10 pr-4 py-2.5 rounded-xl text-xs transition-all outline-none border ${
-                        fieldErrors.email
-                          ? 'border-rose-500 ring-1 ring-rose-500'
-                          : isDark
-                          ? 'bg-slate-900/80 border-slate-800 text-white placeholder:text-slate-500 focus:border-indigo-500'
-                          : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
-                      }`}
+                      className={inputClass(fieldErrors.email, 'pl-10 pr-4')}
                       autoComplete="email"
                       required
                     />
                   </div>
-                  {fieldErrors.email && (
-                    <p className="mt-1 text-[10px] text-rose-500">{fieldErrors.email}</p>
-                  )}
+                  {fieldErrors.email && <p className="mt-1 text-xs text-rose-500">{fieldErrors.email}</p>}
                 </div>
 
-                {/* Password with Lock & Eye toggle */}
+                {/* Password */}
                 <div>
-                  <label
-                    htmlFor="signup-password"
-                    className={`block text-xs font-semibold mb-1 ${
-                      isDark ? 'text-slate-300' : 'text-slate-700'
-                    }`}
-                  >
-                    Password
-                  </label>
+                  <label htmlFor="signup-password" className={label}>Password</label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
                       <LockIcon />
@@ -603,13 +463,7 @@ export default function Signup() {
                       }}
                       placeholder="Create a password"
                       disabled={loading}
-                      className={`w-full pl-10 pr-10 py-2.5 rounded-xl text-xs transition-all outline-none border ${
-                        fieldErrors.password
-                          ? 'border-rose-500 ring-1 ring-rose-500'
-                          : isDark
-                          ? 'bg-slate-900/80 border-slate-800 text-white placeholder:text-slate-500 focus:border-indigo-500'
-                          : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
-                      }`}
+                      className={inputClass(fieldErrors.password, 'pl-10 pr-10')}
                       autoComplete="new-password"
                       required
                     />
@@ -622,60 +476,12 @@ export default function Signup() {
                       <EyeIcon open={showPassword} />
                     </button>
                   </div>
-                  {fieldErrors.password && (
-                    <p className="mt-1 text-[10px] text-rose-500">{fieldErrors.password}</p>
-                  )}
+                  {fieldErrors.password && <p className="mt-1 text-xs text-rose-500">{fieldErrors.password}</p>}
                 </div>
 
-                {/* Password Criteria Checklist Grid (Turn green as criteria are fulfilled!) */}
-                <div className="grid grid-cols-2 gap-x-2 gap-y-1 py-1">
-                  <div className="flex items-center gap-1.5 text-[11px]">
-                    <span className={criteria.length ? 'text-emerald-500 font-bold' : 'text-slate-400'}>
-                      {criteria.length ? '✓' : '○'}
-                    </span>
-                    <span className={criteria.length ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-500'}>
-                      At least 8 characters
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-[11px]">
-                    <span className={criteria.number ? 'text-emerald-500 font-bold' : 'text-slate-400'}>
-                      {criteria.number ? '✓' : '○'}
-                    </span>
-                    <span className={criteria.number ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-500'}>
-                      One number
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-[11px]">
-                    <span className={criteria.uppercase ? 'text-emerald-500 font-bold' : 'text-slate-400'}>
-                      {criteria.uppercase ? '✓' : '○'}
-                    </span>
-                    <span className={criteria.uppercase ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-500'}>
-                      One uppercase letter
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 text-[11px]">
-                    <span className={criteria.special ? 'text-emerald-500 font-bold' : 'text-slate-400'}>
-                      {criteria.special ? '✓' : '○'}
-                    </span>
-                    <span className={criteria.special ? 'text-emerald-600 dark:text-emerald-400 font-medium' : 'text-slate-500'}>
-                      One special character
-                    </span>
-                  </div>
-                </div>
-
-                {/* Confirm Password field */}
+                {/* Confirm password */}
                 <div>
-                  <label
-                    htmlFor="signup-confirm-password"
-                    className={`block text-xs font-semibold mb-1 ${
-                      isDark ? 'text-slate-300' : 'text-slate-700'
-                    }`}
-                  >
-                    Confirm password
-                  </label>
+                  <label htmlFor="signup-confirm-password" className={label}>Confirm password</label>
                   <div className="relative">
                     <span className="absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none">
                       <LockIcon />
@@ -690,13 +496,7 @@ export default function Signup() {
                       }}
                       placeholder="Confirm your password"
                       disabled={loading}
-                      className={`w-full pl-10 pr-10 py-2.5 rounded-xl text-xs transition-all outline-none border ${
-                        fieldErrors.confirmPassword
-                          ? 'border-rose-500 ring-1 ring-rose-500'
-                          : isDark
-                          ? 'bg-slate-900/80 border-slate-800 text-white placeholder:text-slate-500 focus:border-indigo-500'
-                          : 'bg-white border-slate-200 text-slate-900 placeholder:text-slate-400 focus:border-indigo-500'
-                      }`}
+                      className={inputClass(fieldErrors.confirmPassword, 'pl-10 pr-10')}
                       autoComplete="new-password"
                       required
                     />
@@ -710,13 +510,13 @@ export default function Signup() {
                     </button>
                   </div>
                   {fieldErrors.confirmPassword && (
-                    <p className="mt-1 text-[10px] text-rose-500">{fieldErrors.confirmPassword}</p>
+                    <p className="mt-1 text-xs text-rose-500">{fieldErrors.confirmPassword}</p>
                   )}
                 </div>
 
-                {/* Terms checkbox */}
+                {/* Terms */}
                 <div>
-                  <label className="flex items-start gap-2 cursor-pointer select-none text-[11px]">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none text-sm">
                     <input
                       type="checkbox"
                       checked={agreeTerms}
@@ -724,24 +524,22 @@ export default function Signup() {
                         setAgreeTerms(e.target.checked);
                         if (fieldErrors.agreeTerms) setFieldErrors({ ...fieldErrors, agreeTerms: '' });
                       }}
-                      className="mt-0.5 w-3.5 h-3.5 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 dark:bg-slate-900"
+                      className={`w-4 h-4 rounded cursor-pointer ${isDark ? 'accent-sky-500' : 'accent-purple-600'}`}
                     />
                     <span className={isDark ? 'text-slate-300' : 'text-slate-600'}>
                       I agree to the{' '}
-                      <span className="text-indigo-500 underline">Terms of Service</span> and{' '}
-                      <span className="text-indigo-500 underline">Privacy Policy</span>
+                      <span className={isDark ? 'text-sky-400' : 'text-indigo-600'}>Terms of Service</span> and{' '}
+                      <span className={isDark ? 'text-sky-400' : 'text-indigo-600'}>Privacy Policy</span>
                     </span>
                   </label>
-                  {fieldErrors.agreeTerms && (
-                    <p className="mt-1 text-[10px] text-rose-500">{fieldErrors.agreeTerms}</p>
-                  )}
+                  {fieldErrors.agreeTerms && <p className="mt-1 text-xs text-rose-500">{fieldErrors.agreeTerms}</p>}
                 </div>
 
-                {/* Submit Gradient Button */}
+                {/* Submit */}
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3.5 px-4 rounded-xl font-bold text-white bg-gradient-to-r from-sky-400 via-blue-500 to-purple-600 hover:opacity-95 shadow-md shadow-indigo-500/25 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2 text-sm"
+                  className="w-full py-3 px-4 rounded-xl font-semibold text-white bg-gradient-to-r from-sky-400 via-blue-500 to-purple-500 hover:opacity-95 shadow-lg shadow-indigo-500/25 active:scale-[0.99] transition-all disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2 text-base"
                 >
                   {loading ? (
                     <>
@@ -754,82 +552,65 @@ export default function Signup() {
                 </button>
               </form>
 
-              {/* Divider: "or sign up with" */}
-              <div className="relative my-4 text-center">
-                <div className="absolute inset-0 flex items-center">
-                  <div
-                    className={`w-full border-t ${
-                      isDark ? 'border-slate-800' : 'border-slate-200'
-                    }`}
-                  />
-                </div>
-                <span
-                  className={`relative px-3 text-[11px] uppercase tracking-wider font-medium ${
-                    isDark
-                      ? 'bg-[#111827] text-slate-500'
-                      : 'bg-white text-slate-400'
-                  }`}
-                >
-                  or sign up with
-                </span>
+              {/* Divider */}
+              <div className="flex items-center gap-3 my-5">
+                <div className={`flex-1 h-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+                <span className={`text-sm ${muted}`}>or sign up with</span>
+                <div className={`flex-1 h-px ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
               </div>
 
-              {/* Social Buttons */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <button
-                  type="button"
-                  onClick={handleGoogleLogin}
-                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                    isDark
-                      ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-slate-200'
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs'
-                  }`}
-                >
-                  <GoogleIcon className="w-4 h-4 shrink-0" />
+              {/* Social buttons */}
+              <div className="grid grid-cols-3 gap-3">
+                <button type="button" onClick={handleGoogleLogin} className={socialBtn}>
+                  <GoogleIcon className="w-5 h-5 shrink-0" />
                   <span>Google</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSocialPlaceholder('Microsoft')}
-                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                    isDark
-                      ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-slate-200'
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs'
-                  }`}
-                >
-                  <MicrosoftIcon className="w-4 h-4 shrink-0" />
+                <button type="button" onClick={() => handleSocialPlaceholder('Microsoft')} className={socialBtn}>
+                  <MicrosoftIcon className="w-5 h-5 shrink-0" />
                   <span>Microsoft</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => handleSocialPlaceholder('GitHub')}
-                  className={`flex items-center justify-center gap-2 py-2 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
-                    isDark
-                      ? 'border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-slate-200'
-                      : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700 shadow-2xs'
-                  }`}
-                >
-                  <GitHubIcon className="w-4 h-4 shrink-0" />
+                <button type="button" onClick={() => handleSocialPlaceholder('GitHub')} className={socialBtn}>
+                  <GitHubIcon className="w-5 h-5 shrink-0" />
                   <span>GitHub</span>
                 </button>
               </div>
-
             </div>
           </div>
-
         </div>
       </main>
 
-      {/* Subtle Footer */}
-      <footer
-        className={`w-full py-4 text-center text-[11px] ${
-          isDark ? 'text-slate-600' : 'text-slate-400'
-        }`}
-      >
-        &copy; {new Date().getFullYear()} Prep-Pilot · Plan · Practice · Progress
-      </footer>
+      {/* ================= Decorative notes (light theme, large screens) ================= */}
+      {!isDark && (
+        <>
+          <div className="hidden xl:block absolute left-10 bottom-8 -rotate-12 font-hand text-2xl leading-6 text-purple-400/90 pointer-events-none">
+            Same
+            <br />
+            Goal
+            <br />
+            Higher
+            <br />
+            You <span className="text-lg">♡</span>
+            <div className="mt-1 w-20 h-px bg-purple-300 rotate-6" />
+          </div>
+
+          <div className="hidden lg:flex absolute bottom-5 left-[28%] flex-col items-center gap-2 pointer-events-none">
+            <div className="w-10 h-0.5 rounded-full bg-gradient-to-r from-sky-400 to-purple-400" />
+            <span className="text-[10px] tracking-[0.3em] uppercase text-slate-400">
+              Discipline today, opportunities tomorrow
+            </span>
+          </div>
+
+          <div className="hidden xl:block absolute right-8 bottom-8 -rotate-12 font-hand text-xl leading-5 text-purple-400/90 pointer-events-none text-right">
+            Prepare
+            <br />
+            Practice
+            <br />
+            Progress
+            <br />
+            Repeat <span className="text-base">♡</span>
+          </div>
+        </>
+      )}
     </div>
   );
 }

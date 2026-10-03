@@ -7,8 +7,20 @@ from app.core.database import engine, Base
 from app.api.router import api_router
 import app.models  # noqa: F401  - make sure all tables are registered
 
-# Initialize all database tables
+# Initialize all database tables & ensure SQLite schema is up to date
 Base.metadata.create_all(bind=engine)
+from app.core.database import ensure_sqlite_columns, SessionLocal
+ensure_sqlite_columns()
+
+# Ensure default questions are present if database is fresh/empty
+try:
+    from app.models.aptitude_question import AptitudeQuestion
+    from app.seed_questions import seed_questions
+    with SessionLocal() as _db:
+        if _db.query(AptitudeQuestion).count() == 0:
+            seed_questions(_db)
+except Exception as _e:
+    print(f"[Main] Aptitude questions auto-seed check: {_e}")
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -16,9 +28,19 @@ app = FastAPI(
 )
 
 # CORS setup for frontend connection
+allowed_origins = [
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:8000",
+    "http://127.0.0.1:8000",
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
+    allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1)(:[0-9]+)?$",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

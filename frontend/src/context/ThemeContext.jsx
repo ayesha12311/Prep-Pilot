@@ -1,36 +1,58 @@
-/* oxlint-disable react/only-export-components */
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-const ThemeContext = createContext(null);
+const ThemeContext = createContext({
+  theme: 'dark',
+  isDark: true,
+  toggleTheme: () => {},
+  setTheme: () => {}
+});
 
 export function ThemeProvider({ children }) {
-  const [theme, setTheme] = useState(() => {
-    const saved = localStorage.getItem('prep_pilot_theme');
-    if (saved === 'dark' || saved === 'light') {
-      return saved;
+  const [theme, setThemeState] = useState(() => {
+    try {
+      const saved = localStorage.getItem('preppilot_theme');
+      if (saved === 'light' || saved === 'dark') return saved;
+    } catch (e) {
+      console.warn('Could not read theme from localStorage:', e);
     }
-    // Default to light mode (matching Image 1) or system preference
-    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-      ? 'dark'
-      : 'light';
+    return 'dark'; // Default preserved dark cyberpunk theme
   });
 
   useEffect(() => {
+    try {
+      localStorage.setItem('preppilot_theme', theme);
+    } catch (e) {
+      console.warn('Could not persist theme to localStorage:', e);
+    }
+
     const root = document.documentElement;
     if (theme === 'dark') {
       root.classList.add('dark');
+      root.classList.remove('light');
+      document.body.style.backgroundColor = '#0a0d14';
+      document.body.style.color = '#f8fafc';
     } else {
+      root.classList.add('light');
       root.classList.remove('dark');
+      document.body.style.backgroundColor = '#f8fafc';
+      document.body.style.color = '#0f172a';
     }
-    localStorage.setItem('prep_pilot_theme', theme);
   }, [theme]);
 
   const toggleTheme = () => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+    setThemeState(prev => (prev === 'dark' ? 'light' : 'dark'));
   };
 
+  const setTheme = (newTheme) => {
+    if (newTheme === 'dark' || newTheme === 'light') {
+      setThemeState(newTheme);
+    }
+  };
+
+  const isDark = theme === 'dark';
+
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, isDark: theme === 'dark' }}>
+    <ThemeContext.Provider value={{ theme, isDark, toggleTheme, setTheme }}>
       {children}
     </ThemeContext.Provider>
   );
