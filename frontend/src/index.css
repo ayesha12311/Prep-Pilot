@@ -1,7 +1,13 @@
+/* Google Fonts: Plus Jakarta Sans (headings/UI) + Caveat (handwritten notes).
+   Must stay first in this file. The font-display / font-hand utilities are
+   defined in the Tailwind config in index.html. */
+@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
 /* Prep-Pilot Design System — Theme Tokens & Base Styles */
 
 :root,
 .dark {
+
   --bg-root: #080D19;
   --bg-surface: #101827;
   --bg-inner: #151F34;
@@ -106,4 +112,20 @@ body {
 ::-webkit-scrollbar-thumb:hover {
   background: var(--text-muted);
 }
+
+/* Smooth transition for theme colors */
+html {
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Hide the scrollbar (page can still scroll with mouse wheel / touch).
+   Added to <html> only by pages that want it, e.g. Signup. */
+html.hide-scrollbar {
+  scrollbar-width: none;          /* Firefox */
+  -ms-overflow-style: none;       /* old Edge */
+}
+html.hide-scrollbar::-webkit-scrollbar {
+  display: none;                  /* Chrome, Edge, Safari */
+}
+
 

@@ -46,7 +46,28 @@ export const api = {
     return res.json();
   },
 
+  async forgotPassword(email) {
+    const res = await fetch(`${API_BASE_URL}/auth/forgot-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Request failed');
+    return res.json();
+  },
+
+  async resetPassword(token, newPassword) {
+    const res = await fetch(`${API_BASE_URL}/auth/reset-password`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, new_password: newPassword })
+    });
+    if (!res.ok) throw new Error((await res.json()).detail || 'Reset failed');
+    return res.json();
+  },
+
   async setupProfile(formData) {
+
     const res = await fetch(`${API_BASE_URL}/profile/setup`, {
       method: 'POST',
       body: formData

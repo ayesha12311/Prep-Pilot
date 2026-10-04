@@ -9,6 +9,7 @@ from app.models.interview_report import InterviewReport
 from app.models.interviewer_availability import InterviewerAvailability
 from app.models.practice_attempt import PracticeAttempt
 from app.models.generated_question_meta import GeneratedQuestionMeta
+from app.models.password_reset_token import PasswordResetToken
 
 __all__ = [
     "User",
@@ -22,4 +23,6 @@ __all__ = [
     "InterviewerAvailability",
     "PracticeAttempt",
     "GeneratedQuestionMeta",
+    "PasswordResetToken",
 ]
+

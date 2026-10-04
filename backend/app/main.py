@@ -1,8 +1,10 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.sessions import SessionMiddleware
 from app.core.config import settings
 from app.core.database import engine, Base
 from app.api.router import api_router
+import app.models  # noqa: F401  - make sure all tables are registered
 
 # Initialize all database tables & ensure SQLite schema is up to date
 Base.metadata.create_all(bind=engine)
@@ -43,8 +45,17 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Needed for Google / OAuth login: stores short-lived security "state" cookie
+app.add_middleware(
+    SessionMiddleware,
+    secret_key=settings.SECRET_KEY,
+    same_site="lax",
+    https_only=False,
+)
+
 # Register API v1 routes
 app.include_router(api_router, prefix=settings.API_V1_STR)
+
 
 @app.get("/")
 def root():
