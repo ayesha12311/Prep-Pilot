@@ -1,9 +1,13 @@
 from pydantic import BaseModel, field_validator
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 from datetime import datetime
 
 class AptitudeResultCreate(BaseModel):
-    section_scores: Dict[str, float]
+    # Evaluated submission format
+    answers: Optional[Dict[str, str]] = None
+    time_taken_seconds: Optional[int] = 0
+    # Backward compatibility with legacy manual submission
+    section_scores: Optional[Dict[str, float]] = None
     strengths: Optional[List[str]] = []
     weaknesses: Optional[List[str]] = []
 
@@ -14,10 +18,25 @@ class AptitudeResultResponse(BaseModel):
     strengths: List[str]
     weaknesses: List[str]
     total_score: float
+    total_questions: int = 0
+    attempted_questions: int = 0
+    unattempted_questions: int = 0
+    correct_answers: int = 0
+    incorrect_answers: int = 0
+    accuracy: float = 0.0
+    time_taken_seconds: int = 0
+    category_scores: Optional[Dict[str, Any]] = None
+    answers_summary: Optional[List[Dict[str, Any]]] = None
     completed_at: datetime
 
     class Config:
         from_attributes = True
+
+
+class AptitudeHistoryResponse(BaseModel):
+    session_id: int
+    total_attempts: int
+    attempts: List[AptitudeResultResponse]
 
 
 # --- APTITUDE QUESTION SCHEMAS ---
@@ -178,6 +197,11 @@ class AptitudeQuestionReviewItem(BaseModel):
     category: str
     difficulty: str
     explanation: Optional[str] = None
+    question_id: Optional[Any] = None
+    question_text: Optional[str] = None
+    selected_option: Optional[str] = None
+    correct_option: Optional[str] = None
+    status: Optional[str] = None
 
 
 class AptitudeTestResultResponse(BaseModel):

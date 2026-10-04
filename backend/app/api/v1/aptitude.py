@@ -10,9 +10,11 @@ from pydantic import BaseModel
 from app.models.aptitude_question import AptitudeQuestion
 from app.models.aptitude_test_session import AptitudeTestSession
 from app.models.profile import CandidateProfile
+from app.models.session import Session as CandidateSession
 from app.schemas.aptitude import (
     AptitudeResultCreate,
     AptitudeResultResponse,
+    AptitudeHistoryResponse,
     AptitudeQuestionCreate,
     AptitudeQuestionUpdate,
     AptitudeQuestionResponse,
@@ -30,6 +32,7 @@ from app.services.llm_question_service import ensure_questions, QuestionModelMis
 from app.services.llm_service import LLMError
 from app.services.practice_service import student_view
 from app.services.question_validator import normalize_text
+from app.services.aptitude_service import AptitudeEvaluationService
 
 router = APIRouter(prefix="/aptitude", tags=["Aptitude Test"])
 
@@ -38,16 +41,112 @@ router = APIRouter(prefix="/aptitude", tags=["Aptitude Test"])
 
 @router.post("/submit/{session_id}", response_model=AptitudeResultResponse)
 def submit_aptitude_test(session_id: int, result_in: AptitudeResultCreate, db: Session = Depends(get_db)):
-    scores = result_in.section_scores
-    total = sum(scores.values()) / max(len(scores), 1)
+    """
+    Evaluates submitted aptitude answers, calculates overall score, accuracy %,
+    attempted/unattempted metrics, category breakdown, dynamic strengths/weaknesses,
+    and records the completed attempt into the database.
+    
+    Supports both:
+      - Answer mapping: {"answers": {"quant_1": "B", ...}, "time_taken_seconds": 180}
+      - Legacy format: {"section_scores": {"quant": 88, ...}} for backward compatibility.
+    """
+    # Ensure candidate session exists for foreign key integrity
+    session = db.query(CandidateSession).filter(CandidateSession.id == session_id).first()
+    if not session:
+        session = CandidateSession(id=session_id, user_id=1, session_token=f"demo-session-{session_id}")
+        db.add(session)
+        db.commit()
+        db.refresh(session)
 
-    aptitude_record = AptitudeResult(
-        session_id=session_id,
-        section_scores=scores,
-        strengths=result_in.strengths or ["Technical Problem Solving"],
-        weaknesses=result_in.weaknesses or ["Time Management"],
-        total_score=round(total, 2)
-    )
+    # 1. Evaluated Submission Flow
+    if result_in.answers is not None:
+        eval_result = AptitudeEvaluationService.evaluate_submission(
+            submitted_answers=result_in.answers,
+            time_taken_seconds=result_in.time_taken_seconds or 0
+        )
+        aptitude_record = AptitudeResult(
+            session_id=session_id,
+            section_scores=eval_result["section_scores"],
+            strengths=eval_result["strengths"],
+            weaknesses=eval_result["weaknesses"],
+            total_score=eval_result["total_score"],
+            total_questions=eval_result["total_questions"],
+            attempted_questions=eval_result["attempted_questions"],
+            unattempted_questions=eval_result["unattempted_questions"],
+            correct_answers=eval_result["correct_answers"],
+            incorrect_answers=eval_result["incorrect_answers"],
+            accuracy=eval_result["accuracy"],
+            time_taken_seconds=eval_result["time_taken_seconds"],
+            category_scores=eval_result["category_scores"],
+            answers_summary=eval_result["answers_summary"]
+        )
+    # 2. Legacy Manual Scores Flow (Backward Compatibility)
+    elif result_in.section_scores:
+        scores = result_in.section_scores
+        total = sum(scores.values()) / max(len(scores), 1)
+        rounded_total = round(total, 2)
+        total_q = max(len(scores) * 5, 20)
+        correct_q = round((total / 100.0) * total_q)
+        incorrect_q = total_q - correct_q
+
+        cat_scores = {}
+        for cat, sc in scores.items():
+            cat_scores[cat] = {
+                "total": 5,
+                "attempted": 5,
+                "unattempted": 0,
+                "correct": round((sc / 100.0) * 5),
+                "incorrect": 5 - round((sc / 100.0) * 5),
+                "accuracy": round(sc, 2),
+                "score": round(sc, 2)
+            }
+
+        dyn_strengths = result_in.strengths or [f"{k} ({v}%)" for k, v in scores.items() if v >= 75]
+        if not dyn_strengths:
+            dyn_strengths = ["Technical Problem Solving"]
+        dyn_weaknesses = result_in.weaknesses or [f"{k} ({v}%)" for k, v in scores.items() if v < 70]
+        if not dyn_weaknesses:
+            dyn_weaknesses = ["Time Management Optimization"]
+
+        aptitude_record = AptitudeResult(
+            session_id=session_id,
+            section_scores=scores,
+            strengths=dyn_strengths,
+            weaknesses=dyn_weaknesses,
+            total_score=rounded_total,
+            total_questions=total_q,
+            attempted_questions=total_q,
+            unattempted_questions=0,
+            correct_answers=correct_q,
+            incorrect_answers=incorrect_q,
+            accuracy=rounded_total,
+            time_taken_seconds=result_in.time_taken_seconds or 0,
+            category_scores=cat_scores,
+            answers_summary=[]
+        )
+    # 3. Default Empty Submission (Zero Attempted)
+    else:
+        eval_result = AptitudeEvaluationService.evaluate_submission(
+            submitted_answers={},
+            time_taken_seconds=result_in.time_taken_seconds or 0
+        )
+        aptitude_record = AptitudeResult(
+            session_id=session_id,
+            section_scores=eval_result["section_scores"],
+            strengths=eval_result["strengths"],
+            weaknesses=eval_result["weaknesses"],
+            total_score=eval_result["total_score"],
+            total_questions=eval_result["total_questions"],
+            attempted_questions=eval_result["attempted_questions"],
+            unattempted_questions=eval_result["unattempted_questions"],
+            correct_answers=eval_result["correct_answers"],
+            incorrect_answers=eval_result["incorrect_answers"],
+            accuracy=eval_result["accuracy"],
+            time_taken_seconds=eval_result["time_taken_seconds"],
+            category_scores=eval_result["category_scores"],
+            answers_summary=eval_result["answers_summary"]
+        )
+
     db.add(aptitude_record)
     db.commit()
     db.refresh(aptitude_record)
@@ -57,10 +156,32 @@ def submit_aptitude_test(session_id: int, result_in: AptitudeResultCreate, db: S
 
 @router.get("/report/{session_id}", response_model=AptitudeResultResponse)
 def get_aptitude_report(session_id: int, db: Session = Depends(get_db)):
+    """
+    Returns the latest complete evaluated aptitude report for the specified session.
+    """
     result = db.query(AptitudeResult).filter(AptitudeResult.session_id == session_id).order_by(AptitudeResult.completed_at.desc()).first()
     if not result:
         raise HTTPException(status_code=404, detail="Aptitude test result not found for this session.")
     return AptitudeResultResponse.model_validate(result)
+
+
+@router.get("/history/{session_id}", response_model=AptitudeHistoryResponse)
+def get_aptitude_history(session_id: int, db: Session = Depends(get_db)):
+    """
+    Returns all previous completed aptitude attempts for the session,
+    ordered chronologically descending.
+    """
+    results = (
+        db.query(AptitudeResult)
+        .filter(AptitudeResult.session_id == session_id)
+        .order_by(AptitudeResult.completed_at.desc())
+        .all()
+    )
+    return AptitudeHistoryResponse(
+        session_id=session_id,
+        total_attempts=len(results),
+        attempts=[AptitudeResultResponse.model_validate(r) for r in results]
+    )
 
 
 # --- NEW APTITUDE QUESTION BANK ROUTES ---
@@ -396,6 +517,12 @@ def submit_test_session(test_session_id: int, submit_in: AptitudeTestSubmitReque
         section_stats[sec_key]["total"] += 1
 
         user_ans = answers.get(str(q_id))
+        if user_ans is None and q_id in answers:
+            user_ans = answers.get(q_id)
+        if user_ans is not None:
+            user_ans_str = str(user_ans).strip()
+            user_ans = user_ans_str if user_ans_str else None
+
         is_correct = bool(user_ans and user_ans.strip() == q.correct_answer.strip())
 
         if is_correct:
@@ -405,11 +532,16 @@ def submit_test_session(test_session_id: int, submit_in: AptitudeTestSubmitReque
         review_items.append(
             AptitudeQuestionReviewItem(
                 id=q.id,
+                question_id=q.id,
                 question=q.question,
+                question_text=q.question,
                 options=q.options,
                 user_answer=user_ans,
+                selected_option=user_ans,
                 correct_answer=q.correct_answer,
+                correct_option=q.correct_answer,
                 is_correct=is_correct,
+                status="correct" if is_correct else ("incorrect" if user_ans else "unattempted"),
                 category=q.category,
                 difficulty=q.difficulty,
                 explanation=q.explanation,
@@ -447,6 +579,28 @@ def submit_test_session(test_session_id: int, submit_in: AptitudeTestSubmitReque
     test_session.total_score = percentage
     test_session.section_scores = section_scores
 
+    # Calculate evaluation metrics
+    attempted_count = len([k for k, v in answers.items() if v is not None and str(v).strip()])
+    unattempted_count = max(0, total_questions - attempted_count)
+    incorrect_count = max(0, attempted_count - correct_count)
+    accuracy_pct = round((correct_count / attempted_count) * 100.0, 2) if attempted_count > 0 else 0.0
+    duration_secs = int((now - test_session.start_time).total_seconds()) if test_session.start_time else 0
+
+    cat_breakdown = {}
+    for sec_key, stats in section_stats.items():
+        tot = stats["total"]
+        cor = stats["correct"]
+        if tot > 0:
+            cat_breakdown[sec_key] = {
+                "total": tot,
+                "attempted": tot,
+                "unattempted": 0,
+                "correct": cor,
+                "incorrect": tot - cor,
+                "accuracy": round((cor / tot) * 100.0, 2),
+                "score": round((cor / tot) * 100.0, 2)
+            }
+
     # Sync with AptitudeResult so UnifiedDashboard updates immediately
     result_record = AptitudeResult(
         session_id=test_session.session_id,
@@ -454,6 +608,15 @@ def submit_test_session(test_session_id: int, submit_in: AptitudeTestSubmitReque
         strengths=strengths,
         weaknesses=weaknesses,
         total_score=percentage,
+        total_questions=total_questions,
+        attempted_questions=attempted_count,
+        unattempted_questions=unattempted_count,
+        correct_answers=correct_count,
+        incorrect_answers=incorrect_count,
+        accuracy=accuracy_pct,
+        time_taken_seconds=duration_secs,
+        category_scores=cat_breakdown,
+        answers_summary=[item.model_dump() for item in review_items],
         completed_at=now,
     )
     db.add(result_record)
@@ -589,12 +752,51 @@ def finish_test(payload: TestFinishRequest, db: Session = Depends(get_db)):
     strengths = [SECTION_LABELS[k] for k in present if section_scores[k] >= 70]
     weaknesses = [SECTION_LABELS[k] for k in present if section_scores[k] < 50]
 
+    tot_q = sum(total.values())
+    cor_q = sum(correct.values())
+    att_q = len([a for a in payload.answers if a.selected_answer is not None and str(a.selected_answer).strip()])
+    acc_pct = round((cor_q / att_q) * 100.0, 2) if att_q > 0 else 0.0
+
+    summary_items = []
+    for a in payload.answers:
+        q = rows.get(a.question_id)
+        if not q:
+            continue
+        u_ans = str(a.selected_answer).strip() if a.selected_answer is not None and str(a.selected_answer).strip() else None
+        is_c = bool(u_ans and normalize_text(u_ans) == normalize_text(q.correct_answer))
+        summary_items.append({
+            "id": q.id,
+            "question_id": q.id,
+            "question": q.question,
+            "question_text": q.question,
+            "options": q.options,
+            "user_answer": u_ans,
+            "selected_option": u_ans,
+            "correct_answer": q.correct_answer,
+            "correct_option": q.correct_answer,
+            "is_correct": is_c,
+            "status": "correct" if is_c else ("incorrect" if u_ans else "unattempted"),
+            "category": q.category,
+            "difficulty": q.difficulty,
+            "explanation": q.explanation,
+        })
+
     result = AptitudeResult(
         session_id=payload.session_id,
         section_scores=section_scores,
         strengths=strengths,
         weaknesses=weaknesses,
         total_score=total_score,
+        total_questions=tot_q,
+        attempted_questions=att_q,
+        unattempted_questions=max(0, tot_q - att_q),
+        correct_answers=cor_q,
+        incorrect_answers=max(0, att_q - cor_q),
+        accuracy=acc_pct,
+        time_taken_seconds=payload.time_taken_seconds or 0,
+        category_scores={k: {"total": total[k], "correct": correct[k], "score": section_scores.get(k, 0)} for k in SECTION_KEYS},
+        answers_summary=summary_items,
+        completed_at=datetime.utcnow(),
     )
     db.add(result)
     db.commit()

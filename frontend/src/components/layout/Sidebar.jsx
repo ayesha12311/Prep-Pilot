@@ -73,7 +73,7 @@ export default function Sidebar({ currentView, onNavigate, isOpen, onClose }) {
           </div>
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
-            const isActive = currentView === item.id;
+            const isActive = currentView === item.id || (item.id === 'aptitude' && Boolean(currentView?.startsWith('aptitude')));
 
             return (
               <button

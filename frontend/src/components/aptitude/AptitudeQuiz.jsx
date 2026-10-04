@@ -229,6 +229,9 @@ export default function AptitudeQuiz({ sessionId = 1, onBackToBank, onQuizComple
         const result = await api.submitAptitudeTest(testSessionId, userAnswers);
         setTestResult(result);
         setIsCompleted(true);
+        if (onQuizCompleted) {
+          onQuizCompleted(result);
+        }
       } else {
         // Practice Mode Client Evaluation Fallback
         let correctCount = 0;
@@ -271,6 +274,9 @@ export default function AptitudeQuiz({ sessionId = 1, onBackToBank, onQuizComple
 
         setTestResult(practiceResult);
         setIsCompleted(true);
+        if (onQuizCompleted) {
+          onQuizCompleted(practiceResult);
+        }
       }
     } catch (err) {
       setError('Error submitting test: ' + err.message);
@@ -592,10 +598,10 @@ export default function AptitudeQuiz({ sessionId = 1, onBackToBank, onQuizComple
           </div>
           {onQuizCompleted && (
             <button
-              onClick={onQuizCompleted}
+              onClick={() => onQuizCompleted(testResult)}
               className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition"
             >
-              Go to Dashboard
+              View Aptitude Report
             </button>
           )}
         </div>

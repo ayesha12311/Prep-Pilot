@@ -251,3 +251,101 @@ def test_server_deadline_enforcement_expired():
     assert submit_res.status_code == 200
     data = submit_res.json()
     assert data["status"] == "expired"
+
+
+def test_report_all_questions_answered():
+    """Verify that when all questions are answered, report and answers_summary contain selected_option and user_answer."""
+    payload = {
+        "session_id": 10,
+        "num_questions": 4,
+        "duration_minutes": 10,
+        "force_new": True
+    }
+    start_res = client.post("/api/v1/aptitude/test/start", json=payload)
+    assert start_res.status_code == 200
+    data = start_res.json()
+    test_id = data["test_session_id"]
+    questions = data["questions"]
+    assert len(questions) == 4
+
+    # Submit an answer for EVERY question
+    answers = {}
+    with SessionLocal() as db:
+        for q in questions:
+            db_q = db.query(AptitudeQuestion).filter(AptitudeQuestion.id == q["id"]).first()
+            answers[str(q["id"])] = db_q.correct_answer
+
+    submit_res = client.post(f"/api/v1/aptitude/test/{test_id}/submit", json={"answers": answers})
+    assert submit_res.status_code == 200
+
+    # Query report
+    report_res = client.get("/api/v1/aptitude/report/10")
+    assert report_res.status_code == 200
+    report = report_res.json()
+
+    assert report["total_questions"] == 4
+    assert report["attempted_questions"] == 4
+    assert report["unattempted_questions"] == 0
+    assert report["answers_summary"] is not None
+    assert len(report["answers_summary"]) == 4
+
+    for item in report["answers_summary"]:
+        expected_ans = answers[str(item["id"])]
+        assert item["selected_option"] == expected_ans
+        assert item["user_answer"] == expected_ans
+        assert item["selected_option"] is not None
+        assert item["user_answer"] is not None
+        assert item["status"] == "correct"
+
+
+def test_report_with_skipped_questions():
+    """Verify that when some questions are skipped, report correctly preserves answers and distinguishes skipped ones."""
+    payload = {
+        "session_id": 11,
+        "num_questions": 4,
+        "duration_minutes": 10,
+        "force_new": True
+    }
+    start_res = client.post("/api/v1/aptitude/test/start", json=payload)
+    assert start_res.status_code == 200
+    data = start_res.json()
+    test_id = data["test_session_id"]
+    questions = data["questions"]
+    assert len(questions) == 4
+
+    # Answer only the first 2 questions, skip the last 2 questions
+    answers = {}
+    with SessionLocal() as db:
+        for q in questions[:2]:
+            db_q = db.query(AptitudeQuestion).filter(AptitudeQuestion.id == q["id"]).first()
+            answers[str(q["id"])] = db_q.correct_answer
+
+    submit_res = client.post(f"/api/v1/aptitude/test/{test_id}/submit", json={"answers": answers})
+    assert submit_res.status_code == 200
+
+    # Query report
+    report_res = client.get("/api/v1/aptitude/report/11")
+    assert report_res.status_code == 200
+    report = report_res.json()
+
+    assert report["total_questions"] == 4
+    assert report["attempted_questions"] == 2
+    assert report["unattempted_questions"] == 2
+    assert report["answers_summary"] is not None
+    assert len(report["answers_summary"]) == 4
+
+    answered_ids = {q["id"] for q in questions[:2]}
+    skipped_ids = {q["id"] for q in questions[2:]}
+
+    for item in report["answers_summary"]:
+        if item["id"] in answered_ids:
+            expected_ans = answers[str(item["id"])]
+            assert item["selected_option"] == expected_ans
+            assert item["user_answer"] == expected_ans
+            assert item["is_correct"] is True
+            assert item["status"] == "correct"
+        elif item["id"] in skipped_ids:
+            assert item["selected_option"] is None
+            assert item["user_answer"] is None
+            assert item["is_correct"] is False
+            assert item["status"] == "unattempted"

@@ -37,7 +37,7 @@ const ROLES = [
   'Python Developer'
 ];
 
-export default function QuestionBank({ onStartQuiz }) {
+export default function QuestionBank({ onStartQuiz, onViewReport }) {
   const [questions, setQuestions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -129,21 +129,31 @@ export default function QuestionBank({ onStartQuiz }) {
         <div>
           <div className="flex items-center space-x-2">
             <span className="text-2xl">📚</span>
-            <h1 className="text-2xl font-bold text-white">Aptitude Question Bank</h1>
+            <h1 className="text-2xl font-bold text-white">Aptitude Preparation</h1>
           </div>
           <p className="text-slate-400 text-sm mt-1">
-            Browse, filter, and practice curated Quantitative, Logical, Verbal, and Technical placement questions.
+            Browse, filter, and practice curated placement questions, and view your Aptitude Report to track your performance.
           </p>
         </div>
 
-        {onStartQuiz && (
-          <button
-            onClick={onStartQuiz}
-            className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-sm font-bold rounded-xl transition shadow-lg flex items-center justify-center space-x-2 shrink-0"
-          >
-            <span>🚀 Start Interactive Quiz</span>
-          </button>
-        )}
+        <div className="flex items-center gap-3 shrink-0">
+          {onViewReport && (
+            <button
+              onClick={onViewReport}
+              className="flex-1 sm:flex-none px-8 py-2.5 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:via-indigo-500 hover:to-purple-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-cyan-500/20 transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              <span>📊 View Aptitude Report</span>
+            </button>
+          )}
+          {onStartQuiz && (
+            <button
+              onClick={onStartQuiz}
+              className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-sm font-bold rounded-xl transition shadow-lg flex items-center justify-center space-x-2 shrink-0"
+            >
+              <span>🚀 Start Interactive Quiz</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Filter Toolbar */}
@@ -331,11 +341,10 @@ export default function QuestionBank({ onStartQuiz }) {
                   <div className="flex items-center justify-between pt-2">
                     <div>
                       {isAnswered && (
-                        <span className={`text-xs font-bold px-2.5 py-1 rounded-md ${
-                          selectedOpt === q.correct_answer
-                            ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                            : 'bg-rose-950 text-rose-300 border border-rose-800'
-                        }`}>
+                        <span className={`text-xs font-bold px-2.5 py-1 rounded-md ${selectedOpt === q.correct_answer
+                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
+                          : 'bg-rose-950 text-rose-300 border border-rose-800'
+                          }`}>
                           {selectedOpt === q.correct_answer ? '✓ Correct Answer!' : `✗ Incorrect (Correct: ${q.correct_answer})`}
                         </span>
                       )}
