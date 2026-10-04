@@ -12,6 +12,7 @@ import {
   PrepPilotLogo,
   MountainFlagIcon,
 } from "../components/Icons";
+import { OAUTH_RETURN_KEY, OAUTH_PROVIDER_KEY } from "../constants/routes";
 
 
    // Backend address for Google/GitHub/Microsoft login (must be "localhost", not 127.0.0.1)
@@ -90,15 +91,21 @@ export default function Login() {
     }
   };
 
-  const handleSocialPlaceholder = (provider) => {
-    setSocialNotice(`${provider} sign-in is a UI placeholder for MVP.`);
+  // Start Google/GitHub/Microsoft login: browser goes to backend -> provider -> back to /auth/callback.
+  // The page the user originally asked for is remembered so the callback can return them there.
+  const startOAuthLogin = (provider, label) => {
+    try {
+      sessionStorage.setItem(OAUTH_RETURN_KEY, location.state?.from?.pathname || "/dashboard");
+      sessionStorage.setItem(OAUTH_PROVIDER_KEY, label);
+    } catch {
+      // storage unavailable - callback falls back to /dashboard
+    }
+    window.location.href = `${OAUTH_BASE}/auth/${provider}/login`;
   };
 
-  
-     // Start Google login: browser goes to backend -> Google -> back to /auth/callback
-     const handleGoogleLogin = () => {
-       window.location.href = `${OAUTH_BASE}/auth/google/login`;
-     };
+  const handleGoogleLogin = () => startOAuthLogin("google", "Google");
+  const handleMicrosoftLogin = () => startOAuthLogin("microsoft", "Microsoft");
+  const handleGitHubLogin = () => startOAuthLogin("github", "GitHub");
 
   return (
     <div
@@ -714,7 +721,7 @@ export default function Login() {
 
                 <button
                   type="button"
-                  onClick={() => handleSocialPlaceholder("Microsoft")}
+                  onClick={handleMicrosoftLogin}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
                     isDark
                       ? "border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-slate-200"
@@ -727,7 +734,7 @@ export default function Login() {
 
                 <button
                   type="button"
-                  onClick={() => handleSocialPlaceholder("GitHub")}
+                  onClick={handleGitHubLogin}
                   className={`flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl border text-xs font-semibold transition-all cursor-pointer ${
                     isDark
                       ? "border-slate-800 bg-slate-900/60 hover:bg-slate-800 text-slate-200"

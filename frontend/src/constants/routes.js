@@ -9,3 +9,7 @@ export const VIEW_PATHS = {
 
 export const pathToView = (pathname) =>
   Object.keys(VIEW_PATHS).find((view) => VIEW_PATHS[view] === pathname) || 'dashboard';
+
+// sessionStorage keys used by OAuth login (Login.jsx writes them, OAuthCallback.jsx reads them)
+export const OAUTH_RETURN_KEY = 'prep_pilot_oauth_return';
+export const OAUTH_PROVIDER_KEY = 'prep_pilot_oauth_provider';
