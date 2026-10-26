@@ -7,20 +7,34 @@ const ThemeContext = createContext({
   setTheme: () => {}
 });
 
-export function ThemeProvider({ children }) {
-  const [theme, setThemeState] = useState(() => {
-    try {
-      const saved = localStorage.getItem('preppilot_theme');
-      if (saved === 'light' || saved === 'dark') return saved;
-    } catch (e) {
-      console.warn('Could not read theme from localStorage:', e);
+const THEME_KEY = 'prep_pilot_theme';
+const LEGACY_THEME_KEY = 'preppilot_theme'; // older key; its value wins once, then it is removed
+
+// Read the saved theme. Migrates the legacy key into THEME_KEY (legacy value is the live one).
+function readSavedTheme() {
+  try {
+    const legacy = localStorage.getItem(LEGACY_THEME_KEY);
+    if (legacy !== null) {
+      localStorage.removeItem(LEGACY_THEME_KEY);
+      if (legacy === 'light' || legacy === 'dark') {
+        localStorage.setItem(THEME_KEY, legacy);
+        return legacy;
+      }
     }
-    return 'dark'; // Default preserved dark cyberpunk theme
-  });
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch (e) {
+    console.warn('Could not read theme from localStorage:', e);
+  }
+  return 'dark'; // Default preserved dark cyberpunk theme
+}
+
+export function ThemeProvider({ children }) {
+  const [theme, setThemeState] = useState(readSavedTheme);
 
   useEffect(() => {
     try {
-      localStorage.setItem('preppilot_theme', theme);
+      localStorage.setItem(THEME_KEY, theme);
     } catch (e) {
       console.warn('Could not persist theme to localStorage:', e);
     }

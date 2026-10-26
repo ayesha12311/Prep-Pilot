@@ -112,26 +112,26 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
   const getDifficultyBadge = (diff) => {
     switch (diff?.toLowerCase()) {
       case 'easy':
-        return 'bg-emerald-950 text-emerald-400 border-emerald-800';
+        return 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-400 dark:border-emerald-800';
       case 'medium':
-        return 'bg-amber-950 text-amber-400 border-amber-800';
+        return 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-400 dark:border-amber-800';
       case 'hard':
-        return 'bg-rose-950 text-rose-400 border-rose-800';
+        return 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950 dark:text-rose-400 dark:border-rose-800';
       default:
-        return 'bg-slate-800 text-slate-300 border-slate-700';
+        return 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700';
     }
   };
 
   return (
     <div className="space-y-6">
       {/* Top Action & Banner Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-slate-800/90 border border-slate-700 p-6 rounded-2xl shadow-lg">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 p-6 rounded-2xl shadow-sm dark:shadow-lg">
         <div>
           <div className="flex items-center space-x-2">
             <span className="text-2xl">📚</span>
-            <h1 className="text-2xl font-bold text-white">Aptitude Preparation</h1>
+            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Aptitude Preparation</h1>
           </div>
-          <p className="text-slate-400 text-sm mt-1">
+          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
             Browse, filter, and practice curated placement questions, and view your Aptitude Report to track your performance.
           </p>
         </div>
@@ -157,15 +157,15 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
       </div>
 
       {/* Filter Toolbar */}
-      <form onSubmit={handleApplyFilters} className="bg-slate-800 border border-slate-700 p-4 rounded-xl space-y-4">
+      <form onSubmit={handleApplyFilters} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-4 rounded-xl space-y-4 shadow-sm dark:shadow-none">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Category Selector */}
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Category</label>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Category</label>
             <select
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-200 [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             >
               {CATEGORIES.map(cat => (
                 <option key={cat} value={cat}>{cat}</option>
@@ -175,11 +175,11 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
 
           {/* Difficulty Selector */}
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Difficulty</label>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Difficulty</label>
             <select
               value={difficulty}
               onChange={(e) => setDifficulty(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-200 [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             >
               {DIFFICULTIES.map(diff => (
                 <option key={diff} value={diff}>{diff}</option>
@@ -189,11 +189,11 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
 
           {/* Target Role Selector */}
           <div>
-            <label className="block text-xs font-semibold text-slate-400 mb-1">Target Role</label>
+            <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Target Role</label>
             <select
               value={role}
               onChange={(e) => setRole(e.target.value)}
-              className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+              className="w-full bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-900 dark:text-slate-200 [color-scheme:light] dark:[color-scheme:dark] focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
             >
               {ROLES.map(r => (
                 <option key={r} value={r}>{r}</option>
@@ -202,11 +202,11 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
           </div>
         </div>
 
-        <div className="flex items-center justify-end space-x-3 pt-1 border-t border-slate-700/60">
+        <div className="flex items-center justify-end space-x-3 pt-1 border-t border-slate-200 dark:border-slate-700/60">
           <button
             type="button"
             onClick={handleResetFilters}
-            className="px-3.5 py-1.5 bg-slate-700 hover:bg-slate-600 text-slate-300 text-xs font-semibold rounded-lg transition"
+            className="px-3.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-300 text-xs font-semibold rounded-lg transition"
           >
             Reset Filters
           </button>
@@ -221,24 +221,24 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
 
       {/* Loading & Error States */}
       {loading && (
-        <div className="p-12 text-center text-slate-400 bg-slate-800/40 border border-slate-800 rounded-2xl">
+        <div className="p-12 text-center text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-800 rounded-2xl">
           <div className="animate-spin text-3xl inline-block mb-2">⚙️</div>
           <div>Loading questions matching your filters...</div>
         </div>
       )}
 
       {error && (
-        <div className="p-4 bg-rose-950/60 border border-rose-800 text-rose-300 rounded-xl text-center text-sm">
+        <div className="p-4 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 rounded-xl text-center text-sm">
           {error}
         </div>
       )}
 
       {/* Empty State */}
       {!loading && !error && questions.length === 0 && (
-        <div className="p-12 text-center bg-slate-800/50 border border-slate-700 rounded-2xl space-y-3">
+        <div className="p-12 text-center bg-white dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-2xl space-y-3">
           <div className="text-4xl">🔍</div>
-          <h3 className="text-lg font-bold text-slate-200">No questions found</h3>
-          <p className="text-slate-400 text-sm max-w-md mx-auto">
+          <h3 className="text-lg font-bold text-slate-900 dark:text-slate-200">No questions found</h3>
+          <p className="text-slate-600 dark:text-slate-400 text-sm max-w-md mx-auto">
             Try changing your category, difficulty or role filters to explore more questions.
           </p>
           <button
@@ -253,7 +253,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
       {/* Questions Grid */}
       {!loading && !error && questions.length > 0 && (
         <div className="space-y-4">
-          <div className="text-xs text-slate-400 font-semibold uppercase tracking-wider flex justify-between items-center px-1">
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-semibold uppercase tracking-wider flex justify-between items-center px-1">
             <span>Showing {questions.length} Question(s)</span>
             <span>Prep-Pilot Bank</span>
           </div>
@@ -268,13 +268,13 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
               return (
                 <div
                   key={q.id}
-                  className="bg-slate-800 border border-slate-700 rounded-xl p-5 shadow-md space-y-4 hover:border-slate-600 transition"
+                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5 shadow-sm dark:shadow-md space-y-4 hover:border-slate-300 dark:hover:border-slate-600 transition"
                 >
                   {/* Top Metadata Badges */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-700/60 pb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/60 pb-3">
                     <div className="flex items-center space-x-2">
-                      <span className="text-xs font-mono font-bold text-slate-400">#{idx + 1}</span>
-                      <span className="px-2.5 py-0.5 bg-indigo-950 text-indigo-300 border border-indigo-800 rounded-full text-xs font-semibold">
+                      <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">#{idx + 1}</span>
+                      <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800 rounded-full text-xs font-semibold">
                         {q.category}
                       </span>
                       <span className={`px-2.5 py-0.5 border rounded-full text-xs font-semibold ${getDifficultyBadge(q.difficulty)}`}>
@@ -286,7 +286,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
                     {q.role_tags && q.role_tags.length > 0 && (
                       <div className="flex flex-wrap gap-1">
                         {q.role_tags.map((tag, tIdx) => (
-                          <span key={tIdx} className="bg-slate-900 text-slate-400 border border-slate-700 px-2 py-0.5 rounded text-[11px]">
+                          <span key={tIdx} className="bg-slate-100 text-slate-600 border border-slate-300 dark:bg-slate-900 dark:text-slate-400 dark:border-slate-700 px-2 py-0.5 rounded text-[11px]">
                             🏷️ {tag}
                           </span>
                         ))}
@@ -295,7 +295,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
                   </div>
 
                   {/* Question Text */}
-                  <div className="text-slate-100 font-medium text-base">
+                  <div className="text-slate-900 dark:text-slate-100 font-medium text-base">
                     {q.question}
                   </div>
 
@@ -305,18 +305,18 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
                       const isSelected = selectedOpt === opt;
                       const isCorrect = q.correct_answer === opt;
 
-                      let optStyle = 'bg-slate-900/80 border-slate-700 text-slate-300 hover:bg-slate-700/60';
+                      let optStyle = 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 dark:bg-slate-900/80 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-700/60';
 
                       if (isAnswered || isRevealed) {
                         if (isCorrect) {
-                          optStyle = 'bg-emerald-950/80 border-emerald-600 text-emerald-200 font-semibold';
+                          optStyle = 'bg-emerald-50 border-emerald-500 text-emerald-800 dark:bg-emerald-950/80 dark:border-emerald-600 dark:text-emerald-200 font-semibold';
                         } else if (isSelected && !isCorrect) {
-                          optStyle = 'bg-rose-950/80 border-rose-600 text-rose-200 font-semibold';
+                          optStyle = 'bg-rose-50 border-rose-500 text-rose-800 dark:bg-rose-950/80 dark:border-rose-600 dark:text-rose-200 font-semibold';
                         } else {
-                          optStyle = 'bg-slate-900/40 border-slate-800 text-slate-500 opacity-60';
+                          optStyle = 'bg-slate-50 border-slate-200 text-slate-500 dark:bg-slate-900/40 dark:border-slate-800 dark:text-slate-500 opacity-60';
                         }
                       } else if (isSelected) {
-                        optStyle = 'bg-indigo-950 border-indigo-600 text-indigo-200 font-semibold';
+                        optStyle = 'bg-indigo-50 border-indigo-500 text-indigo-800 dark:bg-indigo-950 dark:border-indigo-600 dark:text-indigo-200 font-semibold';
                       }
 
                       return (
@@ -327,10 +327,10 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
                         >
                           <span>{opt}</span>
                           {(isAnswered || isRevealed) && isCorrect && (
-                            <span className="text-emerald-400 font-bold ml-2">✓ Correct</span>
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold ml-2">✓ Correct</span>
                           )}
                           {(isAnswered || isRevealed) && isSelected && !isCorrect && (
-                            <span className="text-rose-400 font-bold ml-2">✗ Incorrect</span>
+                            <span className="text-rose-600 dark:text-rose-400 font-bold ml-2">✗ Incorrect</span>
                           )}
                         </button>
                       );
@@ -342,8 +342,8 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
                     <div>
                       {isAnswered && (
                         <span className={`text-xs font-bold px-2.5 py-1 rounded-md ${selectedOpt === q.correct_answer
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800'
-                          : 'bg-rose-950 text-rose-300 border border-rose-800'
+                          ? 'bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
+                          : 'bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800'
                           }`}>
                           {selectedOpt === q.correct_answer ? '✓ Correct Answer!' : `✗ Incorrect (Correct: ${q.correct_answer})`}
                         </span>
@@ -352,7 +352,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
 
                     <button
                       onClick={() => toggleExplanation(q.id)}
-                      className="text-xs text-indigo-400 hover:text-indigo-300 font-semibold underline flex items-center space-x-1"
+                      className="text-xs text-indigo-600 hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300 font-semibold underline flex items-center space-x-1"
                     >
                       <span>💡 {isRevealed ? 'Hide Explanation' : 'Show Explanation'}</span>
                     </button>
@@ -360,15 +360,15 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
 
                   {/* Explanation Box */}
                   {isRevealed && (
-                    <div className="bg-slate-900/90 border border-indigo-900/60 p-4 rounded-lg text-xs space-y-1.5 animate-fadeIn">
-                      <div className="font-bold text-indigo-300 flex items-center space-x-1">
+                    <div className="bg-indigo-50/60 dark:bg-slate-900/90 border border-indigo-200 dark:border-indigo-900/60 p-4 rounded-lg text-xs space-y-1.5 animate-fadeIn">
+                      <div className="font-bold text-indigo-700 dark:text-indigo-300 flex items-center space-x-1">
                         <span>💡 Answer Explanation &amp; Solution:</span>
                       </div>
-                      <div className="text-slate-300 leading-relaxed font-mono">
+                      <div className="text-slate-700 dark:text-slate-300 leading-relaxed font-mono">
                         {q.explanation || 'No detailed explanation provided for this question.'}
                       </div>
                       {q.correct_answer && (
-                        <div className="text-emerald-400 font-semibold pt-1">
+                        <div className="text-emerald-600 dark:text-emerald-400 font-semibold pt-1">
                           Correct Answer: <span className="underline">{q.correct_answer}</span>
                         </div>
                       )}

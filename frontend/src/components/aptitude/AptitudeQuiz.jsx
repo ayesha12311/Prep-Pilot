@@ -309,14 +309,14 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
       }`}>
         {/* Header */}
-        <div className="flex items-center justify-between border-b pb-5 border-slate-700/50">
+        <div className="flex items-center justify-between border-b pb-5 border-slate-200 dark:border-slate-700/50">
           <div className="flex items-center space-x-3.5">
             <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-cyan-500/20">
               <BrainCircuit className="w-5 h-5 text-white" />
             </div>
             <div>
               <h2 className="text-xl font-extrabold tracking-tight">Aptitude Assessment Engine</h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 JD-tailored question selection & timed placement exam simulation.
               </p>
             </div>
@@ -325,7 +325,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
             <button
               onClick={onBackToBank}
               className={`text-xs font-semibold underline transition ${
-                isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'
+                isDark ? 'text-slate-500 dark:text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'
               }`}
             >
               ← Question Bank
@@ -334,21 +334,21 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         </div>
 
         {error && (
-          <div className="p-3 bg-rose-950/60 border border-rose-800 text-rose-300 rounded-xl text-xs flex items-center gap-2">
+          <div className="p-3 bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 rounded-xl text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" />
             <span>{error}</span>
           </div>
         )}
 
         {/* Mode Selector Tabs */}
-        <div className="grid grid-cols-2 gap-3 p-1 bg-slate-900/60 border border-slate-800 rounded-xl">
+        <div className="grid grid-cols-2 gap-3 p-1 bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl">
           <button
             type="button"
             onClick={() => setTestMode('jd_assessment')}
             className={`py-2.5 px-4 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 ${
               testMode === 'jd_assessment'
                 ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
@@ -362,7 +362,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
             className={`py-2.5 px-4 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 ${
               testMode === 'practice'
                 ? 'bg-indigo-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-slate-200'
+                : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -377,21 +377,21 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
             <div className={`p-4 rounded-xl border flex items-start gap-3.5 ${
               isDark ? 'bg-cyan-950/30 border-cyan-800/60 text-cyan-200' : 'bg-cyan-50 border-cyan-200 text-cyan-900'
             }`}>
-              <ShieldCheck className="w-5 h-5 text-cyan-400 shrink-0 mt-0.5" />
+              <ShieldCheck className="w-5 h-5 text-cyan-600 dark:text-cyan-400 shrink-0 mt-0.5" />
               <div className="text-xs space-y-1">
                 <div className="font-bold flex items-center gap-2">
-                  <span>Target Role: <strong className="text-white">{targetRoleDisplay}</strong></span>
+                  <span>Target Role: <strong className="text-slate-900 dark:text-white">{targetRoleDisplay}</strong></span>
                   {hasJd ? (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30">
                       ✓ JD Active
                     </span>
                   ) : (
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-amber-500/20 text-amber-700 dark:text-amber-300 border border-amber-500/30">
                       Standard Placement Profile
                     </span>
                   )}
                 </div>
-                <p className="text-slate-400">
+                <p className="text-slate-500 dark:text-slate-400">
                   Questions are dynamically balanced between foundational placement aptitude (Quant, Logical, Verbal) and technical domains derived from your Job Description.
                 </p>
               </div>
@@ -400,7 +400,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
             {/* Test Configuration Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Question Count</label>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Question Count</label>
                 <select
                   value={questionCount}
                   onChange={(e) => setQuestionCount(Number(e.target.value))}
@@ -416,7 +416,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Difficulty Level</label>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Difficulty Level</label>
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value)}
@@ -431,7 +431,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Timer Duration</label>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Timer Duration</label>
                 <select
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
@@ -451,7 +451,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Category Drill</label>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Category Drill</label>
                 <select
                   value={practiceCategory}
                   onChange={(e) => setPracticeCategory(e.target.value)}
@@ -466,7 +466,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-400 mb-1.5">Difficulty</label>
+                <label className="block text-xs font-semibold text-slate-500 dark:text-slate-400 mb-1.5">Difficulty</label>
                 <select
                   value={difficulty}
                   onChange={(e) => setDifficulty(e.target.value)}
@@ -484,7 +484,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         )}
 
         {/* Action Controls */}
-        <div className="pt-5 border-t border-slate-700/50 flex items-center justify-between">
+        <div className="pt-5 border-t border-slate-200 dark:border-slate-700/50 flex items-center justify-between">
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5 font-mono">
             <Clock className="w-3.5 h-3.5" />
             <span>Server Deadline Enforced</span>
@@ -534,10 +534,10 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
       }`}>
         {/* Header */}
-        <div className="text-center space-y-2 border-b border-slate-700/60 pb-6">
+        <div className="text-center space-y-2 border-b border-slate-200 dark:border-slate-700/60 pb-6">
           <div className="text-4xl">{isPassing ? '🎉' : '📈'}</div>
           <h2 className="text-2xl font-black tracking-tight">Assessment Completed!</h2>
-          <p className="text-xs text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
             {testResult.status === 'expired'
               ? 'Exam submitted at deadline expiry. Answers evaluated up to the server deadline.'
               : 'Your performance has been evaluated by the server engine and synchronized with your candidate profile.'}
@@ -547,27 +547,27 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         {/* 4 Score Metrics */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
           <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Total Score</div>
-            <div className="text-2xl font-black text-indigo-400 mt-1">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase">Total Score</div>
+            <div className="text-2xl font-black text-indigo-600 dark:text-indigo-400 mt-1">
               {testResult.correct_count} / {testResult.total_questions}
             </div>
           </div>
 
           <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Percentage</div>
-            <div className={`text-2xl font-black mt-1 ${isPassing ? 'text-emerald-400' : 'text-amber-400'}`}>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase">Percentage</div>
+            <div className={`text-2xl font-black mt-1 ${isPassing ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
               {Math.round(testResult.percentage)}%
             </div>
           </div>
 
           <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Correct</div>
-            <div className="text-2xl font-black text-emerald-400 mt-1">{testResult.correct_count}</div>
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase">Correct</div>
+            <div className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">{testResult.correct_count}</div>
           </div>
 
           <div className={`p-4 rounded-xl border ${isDark ? 'bg-slate-900/80 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-            <div className="text-[10px] text-slate-400 font-semibold uppercase">Incorrect / Unanswered</div>
-            <div className="text-2xl font-black text-rose-400 mt-1">
+            <div className="text-[10px] text-slate-500 dark:text-slate-400 font-semibold uppercase">Incorrect / Unanswered</div>
+            <div className="text-2xl font-black text-rose-600 dark:text-rose-400 mt-1">
               {testResult.total_questions - testResult.correct_count}
             </div>
           </div>
@@ -575,12 +575,12 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
 
         {/* Section Breakdown Grid */}
         <div className={`p-4 rounded-xl border space-y-3 ${isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'}`}>
-          <div className="text-xs font-bold text-slate-300 uppercase tracking-wider">Domain Performance Breakdown</div>
+          <div className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Domain Performance Breakdown</div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {Object.entries(testResult.section_scores || {}).map(([sec, scoreVal]) => (
               <div key={sec} className={`p-3 rounded-lg border ${isDark ? 'bg-slate-950/60 border-slate-800/80' : 'bg-white border-slate-200'}`}>
-                <div className="text-[10px] uppercase font-bold text-slate-400">{sec}</div>
-                <div className="text-base font-extrabold text-cyan-400 mt-0.5">{Math.round(scoreVal)}%</div>
+                <div className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400">{sec}</div>
+                <div className="text-base font-extrabold text-cyan-600 dark:text-cyan-400 mt-0.5">{Math.round(scoreVal)}%</div>
               </div>
             ))}
           </div>
@@ -591,10 +591,10 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           isDark ? 'bg-emerald-950/20 border-emerald-800/50 text-emerald-300' : 'bg-emerald-50 border-emerald-200 text-emerald-900'
         }`}>
           <div className="flex items-center space-x-3">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <div className="text-xs">
               <span className="font-bold">Unified Dashboard Synchronized</span>
-              <p className="text-[11px] text-slate-400">Your Overall Placement Readiness score has been updated automatically.</p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">Your Overall Placement Readiness score has been updated automatically.</p>
             </div>
           </div>
           {onQuizCompleted && (
@@ -609,7 +609,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
 
         {/* Question Review Section with Explanations */}
         <div className="space-y-3">
-          <h3 className="text-xs font-bold text-slate-300 uppercase tracking-wider">Detailed Solution Review</h3>
+          <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider">Detailed Solution Review</h3>
           <div className="space-y-3 max-h-96 overflow-y-auto pr-1">
             {(testResult.question_review || []).map((rev, idx) => (
               <div
@@ -619,14 +619,14 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
                 }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-200">
+                  <span className="font-bold text-slate-800 dark:text-slate-200">
                     Q{idx + 1}. {rev.question}
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded text-[10px] font-bold border ${
                       rev.is_correct
-                        ? 'bg-emerald-950 text-emerald-300 border-emerald-800'
-                        : 'bg-rose-950 text-rose-300 border-rose-800'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800'
+                        : 'bg-rose-50 text-rose-700 border-rose-200 dark:bg-rose-950 dark:text-rose-300 dark:border-rose-800'
                     }`}
                   >
                     {rev.is_correct ? '✓ Correct' : '✗ Incorrect'}
@@ -635,14 +635,14 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] pt-1">
                   <div>
-                    <span className="text-slate-400">Your Answer: </span>
-                    <strong className={rev.is_correct ? 'text-emerald-400' : 'text-rose-400'}>
+                    <span className="text-slate-500 dark:text-slate-400">Your Answer: </span>
+                    <strong className={rev.is_correct ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400'}>
                       {rev.user_answer || 'Unanswered'}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-slate-400">Correct Answer: </span>
-                    <strong className="text-emerald-400">{rev.correct_answer}</strong>
+                    <span className="text-slate-500 dark:text-slate-400">Correct Answer: </span>
+                    <strong className="text-emerald-600 dark:text-emerald-400">{rev.correct_answer}</strong>
                   </div>
                 </div>
 
@@ -659,7 +659,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         </div>
 
         {/* Footer Actions */}
-        <div className="pt-4 border-t border-slate-700/50 flex justify-between">
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-700/50 flex justify-between">
           <button
             onClick={() => setIsConfiguring(true)}
             className={`px-4 py-2 text-xs font-semibold rounded-xl border transition ${
@@ -700,10 +700,10 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
       }`}>
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 font-bold">
+            <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/30 font-bold">
               {testMode === 'jd_assessment' ? 'JD Timed Assessment' : 'Practice Drill'}
             </span>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
               Question {currentIndex + 1} of {questions.length}
             </span>
           </div>
@@ -717,9 +717,9 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           {deadlineTime && (
             <div className={`flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-mono font-bold transition shadow-xs ${
               isTimeCritical
-                ? 'bg-rose-950/80 text-rose-300 border-rose-700 animate-pulse'
+                ? 'bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/80 dark:text-rose-300 dark:border-rose-700 animate-pulse'
                 : isTimeWarning
-                ? 'bg-amber-950/60 text-amber-300 border-amber-700'
+                ? 'bg-amber-50 text-amber-700 border-amber-300 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-700'
                 : isDark
                 ? 'bg-slate-900 text-cyan-300 border-slate-700'
                 : 'bg-slate-100 text-indigo-700 border-slate-300'
@@ -748,12 +748,12 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
         }`}>
           {/* Question Category & Badges */}
-          <div className="flex items-center justify-between border-b border-slate-700/50 pb-3">
+          <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-700/50 pb-3">
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-950 text-indigo-300 border border-indigo-800">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800">
                 {currentQ?.category}
               </span>
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-800 text-slate-400 border border-slate-700">
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-slate-100 text-slate-600 border border-slate-300 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
                 {currentQ?.difficulty}
               </span>
             </div>
@@ -761,7 +761,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
             {currentSelectedAnswer && (
               <button
                 onClick={() => handleClearOption(currentQ.id)}
-                className="text-[11px] text-slate-400 hover:text-rose-400 underline font-semibold transition"
+                className="text-[11px] text-slate-500 dark:text-slate-400 hover:text-rose-400 underline font-semibold transition"
               >
                 Clear Answer
               </button>
@@ -800,7 +800,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
                     isSelected
                       ? 'bg-cyan-500 text-white border-cyan-400'
                       : isDark
-                      ? 'border-slate-700 text-slate-400'
+                      ? 'border-slate-700 text-slate-500 dark:text-slate-400'
                       : 'border-slate-300 text-slate-500'
                   }`}>
                     {optionLetter}
@@ -812,7 +812,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           </div>
 
           {/* Navigation Controls */}
-          <div className="pt-4 border-t border-slate-700/50 flex items-center justify-between">
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-700/50 flex items-center justify-between">
             <button
               onClick={() => setCurrentIndex(prev => Math.max(0, prev - 1))}
               disabled={currentIndex === 0}
@@ -858,7 +858,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
         }`}>
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400">Question Palette</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Question Palette</h3>
             <p className="text-[11px] text-slate-500 mt-0.5">Click any number to jump directly to that question.</p>
           </div>
 
@@ -866,20 +866,20 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           <div className="grid grid-cols-2 gap-2 text-[10px] font-mono">
             <div className="flex items-center gap-1.5">
               <span className="w-3 h-3 rounded bg-emerald-500/20 border border-emerald-500/50"></span>
-              <span className="text-slate-400">Attempted ({attemptedCount})</span>
+              <span className="text-slate-500 dark:text-slate-400">Attempted ({attemptedCount})</span>
             </div>
             <div className="flex items-center gap-1.5">
               <span className={`w-3 h-3 rounded border ${isDark ? 'bg-slate-900 border-slate-700' : 'bg-slate-100 border-slate-300'}`}></span>
-              <span className="text-slate-400">Unattempted ({unattemptedCount})</span>
+              <span className="text-slate-500 dark:text-slate-400">Unattempted ({unattemptedCount})</span>
             </div>
             <div className="flex items-center gap-1.5 col-span-2">
               <span className="w-3 h-3 rounded border-2 border-cyan-400 bg-cyan-500/10"></span>
-              <span className="text-slate-400">Active Question (#{currentIndex + 1})</span>
+              <span className="text-slate-500 dark:text-slate-400">Active Question (#{currentIndex + 1})</span>
             </div>
           </div>
 
           {/* Numbered Palette Grid */}
-          <div className="grid grid-cols-5 gap-2 pt-2 border-t border-slate-700/50">
+          <div className="grid grid-cols-5 gap-2 pt-2 border-t border-slate-200 dark:border-slate-700/50">
             {questions.map((q, idx) => {
               const qKey = String(q.id);
               const isAnswered = userAnswers[qKey] !== undefined;
@@ -892,11 +892,11 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
                   onClick={() => setCurrentIndex(idx)}
                   className={`h-9 rounded-xl text-xs font-mono font-bold transition flex items-center justify-center ${
                     isCurrent
-                      ? 'border-2 border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-sm'
+                      ? 'border-2 border-cyan-500 dark:border-cyan-400 bg-cyan-500/20 text-cyan-800 dark:text-cyan-200 shadow-sm'
                       : isAnswered
-                      ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/30'
+                      ? 'bg-emerald-500/20 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/30'
                       : isDark
-                      ? 'bg-slate-900 border border-slate-800 text-slate-400 hover:bg-slate-800'
+                      ? 'bg-slate-900 border border-slate-800 text-slate-500 dark:text-slate-400 hover:bg-slate-800'
                       : 'bg-slate-100 border border-slate-300 text-slate-600 hover:bg-slate-200'
                   }`}
                   title={`Question ${idx + 1} - ${isAnswered ? 'Answered' : 'Not Answered'}`}
@@ -911,13 +911,13 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           <div className={`p-3.5 rounded-xl border space-y-2 text-xs ${
             isDark ? 'bg-slate-900/60 border-slate-800' : 'bg-slate-50 border-slate-200'
           }`}>
-            <div className="flex justify-between text-slate-400">
+            <div className="flex justify-between text-slate-500 dark:text-slate-400">
               <span>Progress:</span>
-              <span className="font-bold text-slate-200">
+              <span className="font-bold text-slate-800 dark:text-slate-200">
                 {Math.round((attemptedCount / Math.max(1, questions.length)) * 100)}%
               </span>
             </div>
-            <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+            <div className="w-full bg-slate-200 dark:bg-slate-800 rounded-full h-1.5 overflow-hidden">
               <div
                 className="bg-gradient-to-r from-cyan-500 to-emerald-500 h-full transition-all duration-300"
                 style={{ width: `${(attemptedCount / Math.max(1, questions.length)) * 100}%` }}
@@ -934,12 +934,12 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
           <div className={`max-w-md w-full rounded-2xl border p-6 shadow-2xl space-y-4 ${
             isDark ? 'bg-slate-900 border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
           }`}>
-            <div className="flex items-center gap-3 text-amber-400">
+            <div className="flex items-center gap-3 text-amber-600 dark:text-amber-400">
               <AlertCircle className="w-6 h-6 shrink-0" />
               <h3 className="text-base font-bold">Unattempted Questions</h3>
             </div>
-            <p className="text-xs text-slate-400 leading-relaxed">
-              You have <strong className="text-amber-400">{unattemptedCount} unattempted questions</strong> out of {questions.length}. Are you sure you want to finish and submit the test now?
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              You have <strong className="text-amber-600 dark:text-amber-400">{unattemptedCount} unattempted questions</strong> out of {questions.length}. Are you sure you want to finish and submit the test now?
             </p>
             <div className="pt-2 flex justify-end space-x-3">
               <button

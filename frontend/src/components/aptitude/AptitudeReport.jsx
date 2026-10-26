@@ -53,7 +53,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
 
   if (loading) {
     return (
-      <div className="p-8 text-center text-slate-500">
+      <div className="p-8 text-center text-slate-500 dark:text-slate-400">
         Loading aptitude report...
       </div>
     );
@@ -62,7 +62,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
   if (error) {
     return (
       <div className="p-8">
-        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700">
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-6 text-red-700 dark:border-red-800/60 dark:bg-red-950/30 dark:text-red-300">
           {error}
         </div>
       </div>
@@ -72,7 +72,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
   if (!report) {
     return (
       <div className="p-8">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-600">
+        <div className="rounded-2xl border border-slate-200 bg-white p-6 text-slate-600 dark:border-slate-800 dark:bg-[#0d111d] dark:text-slate-300">
           No aptitude report available.
         </div>
       </div>
@@ -149,7 +149,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
               key={label}
               className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0d111d]"
             >
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 {label}
               </p>
               <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
@@ -202,7 +202,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
             </h2>
 
             <div className="mt-5">
-              <h3 className="text-sm font-bold text-emerald-600">Strengths</h3>
+              <h3 className="text-sm font-bold text-emerald-600 dark:text-emerald-400">Strengths</h3>
               <div className="mt-3 flex flex-wrap gap-2">
                 {(report.strengths || []).length ? (
                   report.strengths.map((item) => (
@@ -214,13 +214,13 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
                     </span>
                   ))
                 ) : (
-                  <span className="text-sm text-slate-500">No strengths available.</span>
+                  <span className="text-sm text-slate-500 dark:text-slate-400">No strengths available.</span>
                 )}
               </div>
             </div>
 
             <div className="mt-6">
-              <h3 className="text-sm font-bold text-red-600">Weaknesses</h3>
+              <h3 className="text-sm font-bold text-red-600 dark:text-red-400">Weaknesses</h3>
               <div className="mt-3 flex flex-wrap gap-2">
                 {(report.weaknesses || []).length ? (
                   report.weaknesses.map((item) => (
@@ -232,7 +232,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
                     </span>
                   ))
                 ) : (
-                  <span className="text-sm text-slate-500">No weaknesses available.</span>
+                  <span className="text-sm text-slate-500 dark:text-slate-400">No weaknesses available.</span>
                 )}
               </div>
             </div>
@@ -248,9 +248,9 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
             <table className="w-full min-w-[600px] text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800">
-                  <th className="px-3 py-3 font-bold text-slate-500">Category</th>
-                  <th className="px-3 py-3 font-bold text-slate-500">Score</th>
-                  <th className="px-3 py-3 font-bold text-slate-500">Accuracy</th>
+                  <th className="px-3 py-3 font-bold text-slate-500 dark:text-slate-400">Category</th>
+                  <th className="px-3 py-3 font-bold text-slate-500 dark:text-slate-400">Score</th>
+                  <th className="px-3 py-3 font-bold text-slate-500 dark:text-slate-400">Accuracy</th>
                 </tr>
               </thead>
 
@@ -269,7 +269,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
                   return (
                     <tr
                       key={category}
-                      className="border-b border-slate-100 dark:border-slate-800/60"
+                      className="border-b border-slate-200 dark:border-slate-800/60"
                     >
                       <td className="px-3 py-4 font-semibold text-slate-800 dark:text-slate-200">
                         {category}
@@ -300,7 +300,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
                   <tr>
                     <td
                       colSpan="3"
-                      className="px-3 py-8 text-center text-slate-500"
+                      className="px-3 py-8 text-center text-slate-500 dark:text-slate-400"
                     >
                       No category-wise performance available.
                     </td>
@@ -384,20 +384,20 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
               {history.map((item, index) => (
                 <div
                   key={item.id || index}
-                  className="flex items-center justify-between rounded-xl border border-slate-100 p-4 dark:border-slate-800"
+                  className="flex items-center justify-between rounded-xl border border-slate-200 p-4 dark:border-slate-800"
                 >
                   <div>
                     <p className="font-semibold text-slate-800 dark:text-slate-200">
                       Attempt {history.length - index}
                     </p>
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
                       {item.completed_at
                         ? new Date(item.completed_at).toLocaleString()
                         : 'Completed'}
                     </p>
                   </div>
 
-                  <span className="font-bold text-cyan-600">
+                  <span className="font-bold text-cyan-600 dark:text-cyan-400">
                     {Number(item.total_score ?? item.score ?? 0).toFixed(1)}%
                   </span>
                 </div>
