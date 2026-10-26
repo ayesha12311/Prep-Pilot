@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
-
-const API_BASE = import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
+import apiClient from '../../api/client';
 
 function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onBackToQuiz, onBackToDashboard }) {
   const [report, setReport] = useState(initialReport);
@@ -21,28 +20,24 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
         }
         setError('');
 
-        const id = sessionId || localStorage.getItem('preppilot_aptitude_session_id') || 1;
+        const id = sessionId;
 
         if (!id) {
-          setError('No aptitude test session found.');
+          // Auth still loading: wait for the real session id
           return;
         }
 
-        const response = await fetch(`${API_BASE}/aptitude/report/${id}`);
-
-        if (!response.ok) {
+        let data;
+        try {
+          data = (await apiClient.get(`/aptitude/report/${id}`)).data;
+        } catch {
           throw new Error('Unable to load aptitude report.');
         }
-
-        const data = await response.json();
         setReport(data);
 
         try {
-          const historyResponse = await fetch(`${API_BASE}/aptitude/history/${id}`);
-          if (historyResponse.ok) {
-            const historyData = await historyResponse.json();
-            setHistory(Array.isArray(historyData) ? historyData : historyData.history || []);
-          }
+          const historyData = (await apiClient.get(`/aptitude/history/${id}`)).data;
+          setHistory(Array.isArray(historyData) ? historyData : historyData.history || []);
         } catch {
           // History is optional; the main report can still be displayed.
         }

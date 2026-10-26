@@ -29,6 +29,28 @@ from app.services.aptitude_selector import extract_jd_category_weights, select_q
 client = TestClient(app)
 
 
+def _login_as_owner_of(session_id: int):
+    """Auth setup: send a token for whoever owns candidate session `session_id` (creating user/session if missing)."""
+    from app.core.security import create_access_token
+    from app.models.user import User
+    with SessionLocal() as db:
+        session = db.query(CandidateSession).filter(CandidateSession.id == session_id).first()
+        if not session:
+            user = db.query(User).filter(User.email == f"engine-test-{session_id}@test.local").first()
+            if not user:
+                user = User(email=f"engine-test-{session_id}@test.local", hashed_password="x")
+                db.add(user)
+                db.commit()
+                db.refresh(user)
+            session = CandidateSession(id=session_id, user_id=user.id, session_token=f"test-session-{session_id}")
+            db.add(session)
+            db.commit()
+        elif not db.get(User, session.user_id):
+            db.add(User(id=session.user_id, email=f"engine-test-{session_id}@test.local", hashed_password="x"))
+            db.commit()
+        client.headers["Authorization"] = f"Bearer {create_access_token(session.user_id)}"
+
+
 @pytest.fixture(scope="module", autouse=True)
 def setup_test_db():
     Base.metadata.create_all(bind=engine)
@@ -53,6 +75,7 @@ def setup_test_db():
             )
             db.add(profile)
             db.commit()
+    _login_as_owner_of(1)
     yield
 
 
@@ -255,6 +278,7 @@ def test_server_deadline_enforcement_expired():
 
 def test_report_all_questions_answered():
     """Verify that when all questions are answered, report and answers_summary contain selected_option and user_answer."""
+    _login_as_owner_of(10)
     payload = {
         "session_id": 10,
         "num_questions": 4,
@@ -300,6 +324,7 @@ def test_report_all_questions_answered():
 
 def test_report_with_skipped_questions():
     """Verify that when some questions are skipped, report correctly preserves answers and distinguishes skipped ones."""
+    _login_as_owner_of(11)
     payload = {
         "session_id": 11,
         "num_questions": 4,

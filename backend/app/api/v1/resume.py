@@ -30,6 +30,7 @@ from datetime import datetime
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from app.api.deps import get_owned_session
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
@@ -110,7 +111,7 @@ def _get_profile(session_id: int, db: Session) -> CandidateProfile:
 # GET /resume/status/{session_id}
 # ---------------------------------------------------------------------------
 @router.get("/status/{session_id}", response_model=ResumeStatusResponse)
-def get_resume_status(session_id: int, db: Session = Depends(get_db)):
+def get_resume_status(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     """
     Check whether the candidate's profile has the data needed for analysis.
 
@@ -175,6 +176,7 @@ def get_resume_status(session_id: int, db: Session = Depends(get_db)):
 @router.post("/analyze/{session_id}", response_model=ResumeReportResponse)
 async def analyze_resume(
     session_id: int,
+    session: CandidateSession = Depends(get_owned_session),
     file: Optional[UploadFile] = File(None),
     db: Session = Depends(get_db)
 ):
@@ -192,14 +194,7 @@ async def analyze_resume(
                 detail=str(exc),
             )
 
-        # Retrieve or create session & profile
-        session = db.query(CandidateSession).filter(CandidateSession.id == session_id).first()
-        if not session:
-            session = CandidateSession(id=session_id, user_id=1, session_token=f"demo-session-{session_id}")
-            db.add(session)
-            db.commit()
-            db.refresh(session)
-
+        # Session ownership is already verified by get_owned_session
         profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == session.id).first()
         if not profile:
             profile = CandidateProfile(
@@ -391,7 +386,7 @@ async def analyze_resume(
 # GET /resume/report/{session_id}
 # ---------------------------------------------------------------------------
 @router.get("/report/{session_id}", response_model=ResumeReportResponse)
-def get_resume_report(session_id: int, db: Session = Depends(get_db)):
+def get_resume_report(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     """
     Retrieve the most recent analysis report for the session.
 

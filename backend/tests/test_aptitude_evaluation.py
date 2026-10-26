@@ -209,6 +209,7 @@ def test_evaluate_dynamic_test_session(db_session):
 
 def test_api_submit_and_report_retrieval(client):
     """Verify submitting answers via API evaluates, saves, and can be retrieved via report endpoint."""
+    client.use_session(99)
     answers = {
         "quant_1": "B",
         "quant_2": "A",
@@ -248,6 +249,7 @@ def test_api_submit_and_report_retrieval(client):
 
 def test_api_history_retrieval(client):
     """Verify test history retrieves multiple attempts for a session in descending order."""
+    client.use_session(101)
     session_id = 101
 
     # First attempt: 2 questions
@@ -275,6 +277,7 @@ def test_api_history_retrieval(client):
 
 def test_legacy_submission_backward_compatibility(client):
     """Verify legacy submission format with section_scores remains supported."""
+    client.use_session(102)
     legacy_payload = {
         "section_scores": {
             "quant": 85.0,

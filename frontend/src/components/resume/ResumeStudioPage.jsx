@@ -34,7 +34,7 @@ import { api } from '../../services/api';
  *   success    — report available -> shows complete target design
  *   error      — shows error & retry button
  */
-export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigate }) {
+export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate }) {
   const [state, setState] = useState('checking');
   const [report, setReport] = useState(null);
   const [status, setStatus] = useState(null);
@@ -65,6 +65,7 @@ export default function ResumeStudioPage({ sessionId = 1, onGoToSetup, onNavigat
 
   // Load status, report, and dashboard metadata
   const loadData = useCallback(async () => {
+    if (sessionId == null) return; // auth still loading
     try {
       setState('checking');
       setError('');

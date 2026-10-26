@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 
 const FALLBACK_DASHBOARD = {
-  session_id: 1,
+  session_id: null,
   target_role: 'Software Engineer',
   job_description: 'We are hiring a Software Engineer skilled in Python, SQL, REST APIs, System Design, React, and Data Structures.',
   overall_readiness_score: 86.3,
@@ -68,7 +68,7 @@ const FALLBACK_DASHBOARD = {
 };
 
 export default function UnifiedDashboard({
-  sessionId = 1,
+  sessionId,
   onResetProfile,
   onOpenAptitudeBank,
   onOpenAptitudeQuiz
@@ -102,6 +102,7 @@ export default function UnifiedDashboard({
   });
 
   const fetchDashboardData = async () => {
+    if (sessionId == null) return; // auth still loading
     try {
       setLoading(true);
       setError('');

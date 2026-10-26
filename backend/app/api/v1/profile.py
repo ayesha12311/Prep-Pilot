@@ -15,6 +15,7 @@ All other Profile Setup logic is unchanged.
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Form, status
 from sqlalchemy.orm import Session as DBSession
 
+from app.api.deps import get_active_session, get_owned_session
 from app.core.database import get_db
 from app.models.session import Session as CandidateSession
 from app.models.profile import CandidateProfile
@@ -29,22 +30,14 @@ router = APIRouter(prefix="/profile", tags=["Profile Setup"])
 async def setup_profile(
     target_role: str = Form(...),
     job_description: str = Form(...),
-    session_id: int = Form(1),
     file: UploadFile = File(None),
+    session: CandidateSession = Depends(get_active_session),  # always the logged-in user's session; any session_id sent by the client is ignored
     db: DBSession = Depends(get_db),
 ):
     if not target_role.strip():
         raise HTTPException(status_code=400, detail="Target Role cannot be empty.")
     if not job_description.strip():
         raise HTTPException(status_code=400, detail="Job Description cannot be empty.")
-
-    # Find or create candidate session with explicit id
-    session = db.query(CandidateSession).filter(CandidateSession.id == session_id).first()
-    if not session:
-        session = CandidateSession(id=session_id, user_id=1, session_token=f"demo-session-{session_id}")
-        db.add(session)
-        db.commit()
-        db.refresh(session)
 
     resume_text: str = ""
     filename: str | None = None
@@ -96,7 +89,7 @@ async def setup_profile(
 
 
 @router.get("/{session_id}", response_model=ProfileResponse)
-def get_profile(session_id: int, db: DBSession = Depends(get_db)):
+def get_profile(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: DBSession = Depends(get_db)):
     profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == session_id).first()
     if not profile:
         raise HTTPException(status_code=404, detail="Profile not found for this session.")

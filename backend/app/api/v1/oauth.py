@@ -10,6 +10,7 @@ from jose import jwt, JWTError
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_active_session
 from app.core.config import settings
 from app.core.database import get_db
 from app.core.oauth import oauth
@@ -233,7 +234,9 @@ def oauth_exchange(payload: OAuthExchangeRequest, db: Session = Depends(get_db))
     if not user:
         raise HTTPException(status_code=400, detail="Account not found.")
 
+    session = get_active_session(user, db)
     return TokenResponse(
         access_token=create_access_token(subject=user.id),
         user=UserResponse.model_validate(user),
+        session_id=session.id,
     )

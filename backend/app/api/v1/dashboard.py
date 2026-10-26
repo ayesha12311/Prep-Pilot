@@ -1,6 +1,8 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
+from app.api.deps import get_owned_session
 from app.core.database import get_db
+from app.models.session import Session as CandidateSession
 from app.models.profile import CandidateProfile
 from app.models.resume_report import ResumeReport
 from app.models.aptitude_result import AptitudeResult
@@ -50,7 +52,7 @@ def build_aptitude_practice_summary(db: Session, session_id: int, aptitude_db):
 
 
 @router.get("/{session_id}", response_model=OverallReadinessResponse)
-def get_dashboard(session_id: int, db: Session = Depends(get_db)):
+def get_dashboard(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == session_id).first()
     has_resume = bool(profile and profile.resume_text and profile.resume_text.strip())
 

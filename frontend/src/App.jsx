@@ -1,6 +1,6 @@
 import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useOutletContext } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
@@ -20,9 +20,10 @@ import AptitudeReport from './components/aptitude/AptitudeReport';
 
 function DashboardPage() {
   const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
   return (
     <UnifiedDashboard
-      sessionId={1}
+      sessionId={sessionId}
       onResetProfile={() => handleNav('setup')}
       onOpenAptitudeBank={() => handleNav('aptitude')}
       onOpenAptitudeQuiz={() => handleNav('aptitude_quiz')}
@@ -42,9 +43,10 @@ function SetupPage() {
 
 function ResumePage() {
   const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
   return (
     <ResumeStudioPage
-      sessionId={1}
+      sessionId={sessionId}
       onGoToSetup={() => handleNav('setup')}
       onNavigate={handleNav}
     />
@@ -65,10 +67,11 @@ function AptitudeBankPage() {
 
 function AptitudeQuizPage() {
   const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
       <AptitudeQuiz
-        sessionId={1}
+        sessionId={sessionId}
         onBackToBank={() => handleNav('aptitude')}
         onQuizCompleted={() => handleNav('aptitude_report')}
       />
@@ -78,10 +81,11 @@ function AptitudeQuizPage() {
 
 function AptitudeReportPage() {
   const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
       <AptitudeReport
-        sessionId={1}
+        sessionId={sessionId}
         onBackToAptitude={() => handleNav('aptitude')}
         onBackToQuiz={() => handleNav('aptitude_quiz')}
         onBackToDashboard={() => handleNav('dashboard')}

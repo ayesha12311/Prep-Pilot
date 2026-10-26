@@ -81,6 +81,9 @@ def test_full_prep_pilot_e2e_flow(client):
     assert reg_response.status_code == 200
     token_data = reg_response.json()
     assert "access_token" in token_data
+    # Auth setup: act as the newly registered user and use their real session id
+    client.headers["Authorization"] = f"Bearer {token_data['access_token']}"
+    sid = token_data["session_id"]
 
     # Step 2: Candidate Login
     login_payload = {
@@ -106,7 +109,7 @@ def test_full_prep_pilot_e2e_flow(client):
         data={
             "target_role": "Backend Engineer",
             "job_description": jd_text,
-            "session_id": 1,
+            "session_id": sid,  # ignored by the server; the active session is used
         },
         files={"file": ("resume.docx", resume_bytes, "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
     )
@@ -114,7 +117,7 @@ def test_full_prep_pilot_e2e_flow(client):
     assert profile_response.json()["target_role"] == "Backend Engineer"
 
     # Step 6, 7, 8: Resume Analysis (ATS Score + Skill Gap + Suggestions)
-    resume_analysis_response = client.post("/api/v1/resume/analyze/1")
+    resume_analysis_response = client.post(f"/api/v1/resume/analyze/{sid}")
     assert resume_analysis_response.status_code == 200
     resume_data = resume_analysis_response.json()
     # With a real resume that matches the JD, the ATS score must be > 0
@@ -132,7 +135,7 @@ def test_full_prep_pilot_e2e_flow(client):
         "strengths": ["Technical", "Logical"],
         "weaknesses": ["Verbal"]
     }
-    aptitude_response = client.post("/api/v1/aptitude/submit/1", json=aptitude_payload)
+    aptitude_response = client.post(f"/api/v1/aptitude/submit/{sid}", json=aptitude_payload)
     assert aptitude_response.status_code == 200
     assert aptitude_response.json()["total_score"] > 80.0
 
@@ -145,11 +148,11 @@ def test_full_prep_pilot_e2e_flow(client):
         "feedback": "Great technical clarity and pace.",
         "suggestions": ["Provide more concrete metrics in project descriptions."]
     }
-    interview_response = client.post("/api/v1/interview/submit/1", json=interview_payload)
+    interview_response = client.post(f"/api/v1/interview/submit/{sid}", json=interview_payload)
     assert interview_response.status_code == 200
 
     # Step 11: Open Dashboard - Verify Separate Reports & Overall Readiness Score
-    dashboard_response = client.get("/api/v1/dashboard/1")
+    dashboard_response = client.get(f"/api/v1/dashboard/{sid}")
     assert dashboard_response.status_code == 200
     db_data = dashboard_response.json()
 
@@ -165,6 +168,7 @@ def test_full_prep_pilot_e2e_flow(client):
 
 def test_dashboard_with_missing_modules(client):
     """Verify that missing/incomplete modules do NOT break dashboard rendering."""
+    client.use_session(99)
     # Profile with no completed aptitude or interview modules.
     # A real resume is uploaded so resume analysis counts as a completed module
     # (ats_score > 0).  Aptitude and interview are deliberately omitted.

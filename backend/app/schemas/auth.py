@@ -26,6 +26,11 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserResponse
+    session_id: Optional[int] = None
+
+class MeResponse(BaseModel):
+    user: UserResponse
+    session_id: int
 
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr

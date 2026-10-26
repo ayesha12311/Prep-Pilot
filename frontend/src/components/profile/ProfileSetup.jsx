@@ -186,7 +186,6 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
       const formData = new FormData();
       formData.append('target_role', profile.targetRole);
       formData.append('job_description', profile.jobDescription);
-      formData.append('session_id', '1');
 
       if (file) {
         formData.append('file', file);

@@ -1,4 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException, status
+from app.api.deps import get_owned_session
+from app.models.session import Session as CandidateSession
 from sqlalchemy.orm import Session
 from typing import List
 from app.core.database import get_db
@@ -9,7 +11,7 @@ from app.schemas.interview import InterviewReportCreate, InterviewReportResponse
 router = APIRouter(prefix="/interview", tags=["Interview Module"])
 
 @router.post("/submit/{session_id}", response_model=InterviewReportResponse)
-def submit_interview_evaluation(session_id: int, report_in: InterviewReportCreate, db: Session = Depends(get_db)):
+def submit_interview_evaluation(session_id: int, report_in: InterviewReportCreate, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     total = round((report_in.content_score + report_in.communication_score + report_in.delivery_score) / 3.0, 2)
 
     interview_record = InterviewReport(
@@ -29,7 +31,7 @@ def submit_interview_evaluation(session_id: int, report_in: InterviewReportCreat
     return InterviewReportResponse.model_validate(interview_record)
 
 @router.get("/report/{session_id}", response_model=InterviewReportResponse)
-def get_interview_report(session_id: int, db: Session = Depends(get_db)):
+def get_interview_report(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     result = db.query(InterviewReport).filter(InterviewReport.session_id == session_id).order_by(InterviewReport.completed_at.desc()).first()
     if not result:
         raise HTTPException(status_code=404, detail="Interview report not found for this session.")

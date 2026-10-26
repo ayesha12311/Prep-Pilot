@@ -13,6 +13,7 @@ from app.core.security import (
     generate_reset_token,
     hash_reset_token,
 )
+from app.api.deps import get_current_user, get_active_session
 from app.models.user import User
 from app.models.session import Session as CandidateSession
 from app.models.password_reset_token import PasswordResetToken
@@ -20,6 +21,7 @@ from app.schemas.auth import (
     UserCreate,
     UserLogin,
     TokenResponse,
+    MeResponse,
     UserResponse,
     ForgotPasswordRequest,
     ResetPasswordRequest,
@@ -57,7 +59,8 @@ def register(user_in: UserCreate, db: Session = Depends(get_db)):
     token = create_access_token(subject=new_user.id)
     return TokenResponse(
         access_token=token,
-        user=UserResponse.model_validate(new_user)
+        user=UserResponse.model_validate(new_user),
+        session_id=new_session.id,
     )
 
 
@@ -73,18 +76,25 @@ def login(credentials: UserLogin, db: Session = Depends(get_db)):
     active_session = db.query(CandidateSession).filter(
         CandidateSession.user_id == user.id,
         CandidateSession.status == "active"
-    ).first()
+    ).order_by(CandidateSession.id.desc()).first()
     if not active_session:
         session_token = str(uuid.uuid4())
         active_session = CandidateSession(user_id=user.id, session_token=session_token)
         db.add(active_session)
         db.commit()
+        db.refresh(active_session)
 
     token = create_access_token(subject=user.id)
     return TokenResponse(
         access_token=token,
-        user=UserResponse.model_validate(user)
+        user=UserResponse.model_validate(user),
+        session_id=active_session.id,
     )
+
+
+@router.get("/me", response_model=MeResponse)
+def me(user: User = Depends(get_current_user), session: CandidateSession = Depends(get_active_session)):
+    return MeResponse(user=UserResponse.model_validate(user), session_id=session.id)
 
 
 @router.post("/forgot-password", response_model=MessageResponse)
@@ -135,6 +145,7 @@ def reset_password(payload: ResetPasswordRequest, db: Session = Depends(get_db))
         raise HTTPException(status_code=400, detail="Invalid or expired reset link.")
 
     user.hashed_password = get_password_hash(payload.new_password)
+    user.password_changed_at = datetime.utcnow()  # invalidates all older tokens
     reset_row.used = True
     db.commit()
 

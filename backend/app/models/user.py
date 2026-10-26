@@ -11,5 +11,7 @@ class User(Base):
     hashed_password = Column(String, nullable=False)
     full_name = Column(String, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
+    # Tokens issued before this moment are rejected (set on password reset)
+    password_changed_at = Column(DateTime, nullable=True)
 
     sessions = relationship("Session", back_populates="user", cascade="all, delete-orphan")

@@ -36,7 +36,7 @@ import { api } from '../../services/api';
  *   onGoToSetup     — function() — navigate user to Profile Setup
  *   initialReport   — optional ResumeReport object from dashboard data fetch
  */
-export default function ResumeAnalysisCard({ sessionId = 1, onGoToSetup, initialReport }) {
+export default function ResumeAnalysisCard({ sessionId, onGoToSetup, initialReport }) {
   const [state, setState] = useState('checking'); // checking | incomplete | ready | analyzing | success | error
   const [report, setReport] = useState(null);
   const [status, setStatus] = useState(null);
@@ -44,6 +44,7 @@ export default function ResumeAnalysisCard({ sessionId = 1, onGoToSetup, initial
   const [activeTab, setActiveTab] = useState('overview');
 
   const checkStatus = useCallback(async () => {
+    if (sessionId == null) return; // auth still loading
     try {
       setState('checking');
       const s = await api.getResumeStatus(sessionId);

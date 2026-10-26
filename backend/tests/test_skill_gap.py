@@ -215,6 +215,7 @@ def test_resume_containing_all_required_skills_plus_extra():
 # ---------------------------------------------------------------------------
 def test_resume_analysis_api_e2e_skillgap(client):
     """Confirm the POST /resume/analyze/{session_id} returns enriched skill_gaps structure."""
+    client.use_session(55)
     pdf_text = (
         "John Developer\njohn@example.com\n"
         "Skills: Python, SQL, Git\n"

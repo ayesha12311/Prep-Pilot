@@ -120,6 +120,7 @@ class TestResumeStatusEndpoint:
 
     def test_missing_profile_returns_incomplete(self, client):
         """Test 8 — Missing profile/resume → incomplete state."""
+        client.use_session(500)
         # Session 500 has no profile
         resp = client.get("/api/v1/resume/status/500")
         assert resp.status_code == 200
@@ -129,6 +130,7 @@ class TestResumeStatusEndpoint:
 
     def test_profile_with_resume_and_jd_returns_complete(self, client):
         """Profile with both resume and JD → complete."""
+        client.use_session(200)
         # Setup profile
         _setup_session(client, 200)
         # Add resume text by patching the DB profile directly via setup call with file
@@ -151,6 +153,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_missing_resume_rejected(self, client):
         """Test — Missing resume → returns HTTP 400 Bad Request."""
+        client.use_session(300)
         _setup_session(client, 300)  # sets up JD but no resume file
         resp = client.post("/api/v1/resume/analyze/300")
         assert resp.status_code == 400
@@ -158,11 +161,13 @@ class TestResumeAnalysisEndpoint:
 
     def test_missing_profile_returns_404(self, client):
         """No profile at all → 404."""
+        client.use_session(999)
         resp = client.post("/api/v1/resume/analyze/999")
         assert resp.status_code == 404
 
     def test_strong_match_high_ats_score(self, client):
         """Test 1 — Strong resume/JD match → high ATS score, many matched skills."""
+        client.use_session(10)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -178,6 +183,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_weak_match_lower_ats_score(self, client):
         """Test 2 — Unrelated resume → more missing skills than matched."""
+        client.use_session(11)
         pdf_bytes = _make_pdf(WEAK_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -193,6 +199,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_pdf_upload_and_extraction(self, client):
         """Test 5 — PDF uploaded, resume_text extracted and used for analysis."""
+        client.use_session(12)
         pdf_bytes = _make_pdf("Jane Doe\njane@test.com\nSkills: Python, SQL\nB.Tech CS 2023")
         resp = client.post(
             "/api/v1/profile/setup",
@@ -208,6 +215,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_docx_upload_and_extraction(self, client):
         """Test 4 — DOCX uploaded, text extracted correctly."""
+        client.use_session(13)
         docx_bytes = _make_docx("Mark Lee\nmark@test.com\nSkills: Python, FastAPI, Docker\nB.Tech 2022")
         resp = client.post(
             "/api/v1/profile/setup",
@@ -223,6 +231,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_invalid_file_rejected(self, client):
         """Test 6 — Unsupported file type returns 422."""
+        client.use_session(14)
         resp = client.post(
             "/api/v1/profile/setup",
             data={"target_role": "Dev", "job_description": "Python dev", "session_id": 14},
@@ -232,6 +241,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_corrupted_pdf_rejected(self, client):
         """Test 6 variant — Corrupted PDF bytes returns 422."""
+        client.use_session(15)
         resp = client.post(
             "/api/v1/profile/setup",
             data={"target_role": "Dev", "job_description": "Python dev", "session_id": 15},
@@ -242,6 +252,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_report_has_score_breakdown(self, client):
         """ATS score breakdown must be present and sum to ats_score approx."""
+        client.use_session(20)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -258,6 +269,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_unusual_formatting(self, client):
         """Test 3 — Resume with unusual formatting still extracts something."""
+        client.use_session(21)
         unusual_resume = (
             "JOHN DOE | JOHN@DOE.COM | +91-9876543210\n"
             "━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -277,6 +289,7 @@ class TestResumeAnalysisEndpoint:
 
     def test_empty_jd_on_profile_setup_returns_400(self, client):
         """Profile Setup endpoint rejects empty/whitespace Job Description with HTTP 400."""
+        client.use_session(22)
         # We verify that profile setup requires a non-empty JD
         resp = client.post(
             "/api/v1/profile/setup",
@@ -290,10 +303,12 @@ class TestReportRetrieval:
     """GET /resume/report/{session_id} — Test 10"""
 
     def test_report_not_found_before_analysis(self, client):
+        client.use_session(888)
         resp = client.get("/api/v1/resume/report/888")
         assert resp.status_code == 404
 
     def test_report_retrievable_after_analysis(self, client):
+        client.use_session(30)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -309,6 +324,7 @@ class TestReportRetrieval:
         assert data["session_id"] == 30
 
     def test_report_has_required_fields(self, client):
+        client.use_session(31)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -328,6 +344,7 @@ class TestExistingE2ECompatibility:
 
     def test_e2e_analyze_with_resume_succeeds(self, client):
         """Analyze with uploaded resume produces valid ATS report."""
+        client.use_session(50)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -346,6 +363,7 @@ class TestExistingE2ECompatibility:
 
     def test_e2e_analyze_without_resume_rejected(self, client):
         """Analyze without uploaded resume returns HTTP 400."""
+        client.use_session(51)
         client.post(
             "/api/v1/profile/setup",
             data={
@@ -364,6 +382,7 @@ class TestStaleReportSuppressionAndIsolation:
 
     def test_stale_report_not_returned_when_candidate_has_no_resume(self, client, db_session):
         """If a session has a ResumeReport in DB but candidate profile has no resume, report is 404."""
+        client.use_session(60)
         # 1. Setup session 60 with a resume and run analysis to populate ResumeReport
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
@@ -381,6 +400,7 @@ class TestStaleReportSuppressionAndIsolation:
         # 2. Session 61 has profile with JD but NO resume text
         from app.models.resume_report import ResumeReport
 
+        client.use_session(61)
         client.post(
             "/api/v1/profile/setup",
             data={"target_role": "Backend Engineer", "job_description": STRONG_JD, "session_id": 61},
@@ -406,6 +426,7 @@ class TestStaleReportSuppressionAndIsolation:
 
     def test_candidate_session_isolation(self, client):
         """Candidate A's report cannot be accessed by Candidate B's session."""
+        client.use_session(70)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -415,6 +436,7 @@ class TestStaleReportSuppressionAndIsolation:
         client.post("/api/v1/resume/analyze/70")
 
         # Session 71 has no report
+        client.use_session(71)
         resp_b = client.get("/api/v1/resume/report/71")
         assert resp_b.status_code == 404
 
@@ -427,6 +449,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_1_existing_report_lifecycle(self, client):
         """TEST 1 — Existing report: Resume A + JD A -> analyze -> report has SHA-256 hashes."""
+        client.use_session(101)
         import hashlib
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         setup_resp = client.post(
@@ -454,6 +477,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_2_replace_resume_invalidates_report(self, client):
         """TEST 2 — Replace resume: Report A must be invalidated; GET /resume/report returns 404."""
+        client.use_session(102)
         pdf_a = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -478,6 +502,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_3_analyze_new_resume(self, client):
         """TEST 3 — Analyze new resume: Resume B analyzed -> report corresponds to Resume B."""
+        client.use_session(103)
         import hashlib
         pdf_a = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
@@ -509,6 +534,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_4_change_jd_invalidates_report(self, client):
         """TEST 4 — Change JD: Report B exists -> change JD -> report invalidated (404)."""
+        client.use_session(104)
         pdf_b = _make_pdf(ALT_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -531,6 +557,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_5_ready_state_status(self, client):
         """TEST 5 — Ready state: Candidate has resume + JD but no report -> status ready, report 404."""
+        client.use_session(105)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -550,6 +577,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_6_no_resume_behavior(self, client):
         """TEST 6 — No resume: GET report -> 404, dashboard has no resume_report and ats_score=0."""
+        client.use_session(106)
         client.post(
             "/api/v1/profile/setup",
             data={"target_role": "Backend Engineer", "job_description": STRONG_JD, "session_id": 106},
@@ -567,6 +595,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_7_candidate_isolation(self, client):
         """TEST 7 — Candidate isolation: Candidate A report cannot be seen by Candidate B."""
+        client.use_session(107)
         pdf_a = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -576,6 +605,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
         client.post("/api/v1/resume/analyze/107")
 
         # Candidate B setup without running analysis
+        client.use_session(108)
         pdf_b = _make_pdf(ALT_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",
@@ -583,11 +613,14 @@ class TestResumeReportLifecycleAndStaleInvalidation:
             files={"file": ("resume_b.pdf", pdf_b, "application/pdf")},
         )
 
+        client.use_session(107)
         assert client.get("/api/v1/resume/report/107").status_code == 200
+        client.use_session(108)
         assert client.get("/api/v1/resume/report/108").status_code == 404
 
     def test_8_legacy_report_without_hashes_rejected(self, client, db_session):
         """TEST 8 — Legacy report without hashes: Treated as stale/invalid (404)."""
+        client.use_session(109)
         from app.models.resume_report import ResumeReport
 
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
@@ -618,6 +651,7 @@ class TestResumeReportLifecycleAndStaleInvalidation:
 
     def test_9_unrelated_profile_update_preserves_report(self, client):
         """TEST 9 — Unrelated profile update: Changing only target_role preserves valid report."""
+        client.use_session(110)
         pdf_bytes = _make_pdf(STRONG_RESUME_TEXT)
         client.post(
             "/api/v1/profile/setup",

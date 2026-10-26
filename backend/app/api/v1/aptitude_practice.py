@@ -8,7 +8,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user, get_owned_session, owned_session_or_404
 from app.core.database import get_db
+from app.models.session import Session as CandidateSession
+from app.models.user import User
 from app.services import practice_service
 from app.services.llm_question_service import QuestionModelMissing, UnknownCategory
 from app.services.llm_service import LLMError
@@ -67,7 +70,8 @@ class WeakPracticeResponse(BaseModel):
 
 # ---------- endpoints ----------
 @router.post("/start", response_model=List[StudentQuestion])
-def start_practice(body: StartPracticeRequest, db: Session = Depends(get_db)):
+def start_practice(body: StartPracticeRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    owned_session_or_404(db, user, body.session_id)
     try:
         return practice_service.start_practice(
             db, body.session_id, body.category, body.count,
@@ -82,7 +86,8 @@ def start_practice(body: StartPracticeRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/answer", response_model=AnswerResult)
-def submit_answer(body: SubmitAnswerRequest, db: Session = Depends(get_db)):
+def submit_answer(body: SubmitAnswerRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    owned_session_or_404(db, user, body.session_id)
     try:
         return practice_service.submit_answer(
             db, body.session_id, body.question_id, body.selected_answer,
@@ -100,6 +105,7 @@ def submit_answer(body: SubmitAnswerRequest, db: Session = Depends(get_db)):
 @router.get("/retry/{session_id}", response_model=List[StudentQuestion])
 def get_retry_questions(
     session_id: int,
+    _owned: CandidateSession = Depends(get_owned_session),
     category: Optional[str] = None,
     limit: int = Query(10, ge=1, le=50),
     db: Session = Depends(get_db),
@@ -111,12 +117,13 @@ def get_retry_questions(
 
 
 @router.get("/analysis/{session_id}", response_model=PerformanceAnalysis)
-def get_analysis(session_id: int, db: Session = Depends(get_db)):
+def get_analysis(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     return practice_service.get_analysis(db, session_id)
 
 
 @router.post("/weak", response_model=WeakPracticeResponse)
-def start_weak_practice(body: WeakPracticeRequest, db: Session = Depends(get_db)):
+def start_weak_practice(body: WeakPracticeRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    owned_session_or_404(db, user, body.session_id)
     try:
         return practice_service.start_weak_practice(
             db, body.session_id, body.count_per_category, body.role, body.jd_text,

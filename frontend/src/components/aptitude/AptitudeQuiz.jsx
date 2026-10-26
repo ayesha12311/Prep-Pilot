@@ -38,7 +38,7 @@ const PRACTICE_CATEGORIES = [
 
 const DIFFICULTIES = ['All', 'Easy', 'Medium', 'Hard'];
 
-export default function AptitudeQuiz({ sessionId = 1, onBackToBank, onQuizCompleted }) {
+export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted }) {
   const { isDark } = useTheme();
 
   // Mode: 'jd_assessment' (Timed Test Engine) or 'practice' (Untimed Drill)
@@ -76,6 +76,7 @@ export default function AptitudeQuiz({ sessionId = 1, onBackToBank, onQuizComple
 
   // Fetch candidate profile info on mount to show target role & JD info
   useEffect(() => {
+    if (sessionId == null) return; // auth still loading
     let isMounted = true;
     setProfileLoading(true);
     api.getProfile(sessionId)

@@ -1,9 +1,24 @@
 const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
 
+/** Bearer token header for every protected endpoint (not used by register/login/forgot/reset).
+ *  For FormData uploads pass nothing extra: the browser sets Content-Type itself. */
+function authHeaders(extra = {}) {
+  const token = localStorage.getItem('prep_pilot_token');
+  return token ? { ...extra, Authorization: `Bearer ${token}` } : { ...extra };
+}
+
+/** Fail fast instead of calling the API with a missing session id (e.g. auth still loading). */
+function requireSession(sessionId) {
+  if (sessionId === null || sessionId === undefined) {
+    throw new Error('No active session yet. Please wait for login to finish.');
+  }
+  return sessionId;
+}
+
 function jsonPost(body) {
   return {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: authHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify(body)
   };
 }
@@ -11,7 +26,7 @@ function jsonPost(body) {
 /** Shared fetch wrapper for practice endpoints. Keeps HTTP status on the error
  *  (404 = unknown question, 503 = LLM unavailable) so the UI can react. */
 async function practiceRequest(path, options = {}, fallbackMsg = 'Request failed') {
-  const res = await fetch(`${API_BASE_URL}${path}`, options);
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: authHeaders(options.headers) });
   if (!res.ok) {
     let detail = fallbackMsg;
     try {
@@ -70,6 +85,7 @@ export const api = {
 
     const res = await fetch(`${API_BASE_URL}/profile/setup`, {
       method: 'POST',
+      headers: authHeaders(),
       body: formData
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Profile setup failed');
@@ -77,15 +93,17 @@ export const api = {
   },
 
   /** Check whether profile has resume + JD before triggering analysis */
-  async getResumeStatus(sessionId = 1) {
-    const res = await fetch(`${API_BASE_URL}/resume/status/${sessionId}`);
+  async getResumeStatus(sessionId) {
+    requireSession(sessionId);
+    const res = await fetch(`${API_BASE_URL}/resume/status/${sessionId}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Status check failed');
     return res.json();
   },
 
   /** Run the full resume analysis pipeline */
-  async analyzeResume(sessionId = 1, file = null) {
-    const options = { method: 'POST' };
+  async analyzeResume(sessionId, file = null) {
+    requireSession(sessionId);
+    const options = { method: 'POST', headers: authHeaders() };
     if (file) {
       const formData = new FormData();
       formData.append('file', file);
@@ -104,40 +122,45 @@ export const api = {
   },
 
   /** Retrieve a previously generated analysis report */
-  async getResumeReport(sessionId = 1) {
-    const res = await fetch(`${API_BASE_URL}/resume/report/${sessionId}`);
+  async getResumeReport(sessionId) {
+    requireSession(sessionId);
+    const res = await fetch(`${API_BASE_URL}/resume/report/${sessionId}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Report retrieval failed');
     return res.json();
   },
 
-  async submitAptitude(sessionId = 1, scores) {
+  async submitAptitude(sessionId, scores) {
+    requireSession(sessionId);
     const res = await fetch(`${API_BASE_URL}/aptitude/submit/${sessionId}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(scores)
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Aptitude submission failed');
     return res.json();
   },
 
-  async submitInterview(sessionId = 1, interviewData) {
+  async submitInterview(sessionId, interviewData) {
+    requireSession(sessionId);
     const res = await fetch(`${API_BASE_URL}/interview/submit/${sessionId}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(interviewData)
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Interview submission failed');
     return res.json();
   },
 
-  async getDashboard(sessionId = 1) {
-    const res = await fetch(`${API_BASE_URL}/dashboard/${sessionId}`);
+  async getDashboard(sessionId) {
+    requireSession(sessionId);
+    const res = await fetch(`${API_BASE_URL}/dashboard/${sessionId}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Dashboard fetch failed');
     return res.json();
   },
 
-    async getProfile(sessionId = 1) {
-    const res = await fetch(`${API_BASE_URL}/profile/${sessionId}`);
+  async getProfile(sessionId) {
+    requireSession(sessionId);
+    const res = await fetch(`${API_BASE_URL}/profile/${sessionId}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Profile fetch failed');
     return res.json();
   },
@@ -153,13 +176,13 @@ export const api = {
     if (filters.offset) queryParams.append('offset', filters.offset);
 
     const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
-    const res = await fetch(`${API_BASE_URL}/aptitude/questions${queryString}`);
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions${queryString}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch aptitude questions');
     return res.json();
   },
 
   async getAptitudeQuestion(id) {
-    const res = await fetch(`${API_BASE_URL}/aptitude/questions/${id}`);
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions/${id}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Question not found');
     return res.json();
   },
@@ -167,7 +190,7 @@ export const api = {
   async createAptitudeQuestion(data) {
     const res = await fetch(`${API_BASE_URL}/aptitude/questions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(data)
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to create question');
@@ -177,7 +200,7 @@ export const api = {
   async updateAptitudeQuestion(id, data) {
     const res = await fetch(`${API_BASE_URL}/aptitude/questions/${id}`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(data)
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to update question');
@@ -186,7 +209,8 @@ export const api = {
 
   async deleteAptitudeQuestion(id) {
     const res = await fetch(`${API_BASE_URL}/aptitude/questions/${id}`, {
-      method: 'DELETE'
+      method: 'DELETE',
+      headers: authHeaders()
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to delete question');
     return res.json();
@@ -200,17 +224,18 @@ export const api = {
     if (filters.limit) queryParams.append('limit', filters.limit || 10);
 
     const queryString = queryParams.toString() ? `?${queryParams.toString()}` : '';
-    const res = await fetch(`${API_BASE_URL}/aptitude/questions/random${queryString}`);
+    const res = await fetch(`${API_BASE_URL}/aptitude/questions/random${queryString}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch random aptitude questions');
     return res.json();
   },
 
   // --- MEMBER 2: TIMED TEST ENGINE & JD SELECTION APIS ---
 
-  async startAptitudeTest({ sessionId = 1, numQuestions = 10, difficulty = 'All', durationMinutes = 10, forceNew = false } = {}) {
+  async startAptitudeTest({ sessionId, numQuestions = 10, difficulty = 'All', durationMinutes = 10, forceNew = false } = {}) {
+    requireSession(sessionId);
     const res = await fetch(`${API_BASE_URL}/aptitude/test/start`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         session_id: sessionId,
         num_questions: numQuestions,
@@ -224,7 +249,7 @@ export const api = {
   },
 
   async getAptitudeTestSession(testSessionId) {
-    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}`);
+    const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}`, { headers: authHeaders() });
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to fetch test session');
     return res.json();
   },
@@ -232,7 +257,7 @@ export const api = {
   async saveAptitudeTestAnswer(testSessionId, questionId, selectedOption) {
     const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}/save-answer`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         question_id: String(questionId),
         selected_option: selectedOption
@@ -245,7 +270,7 @@ export const api = {
   async submitAptitudeTest(testSessionId, answers = {}) {
     const res = await fetch(`${API_BASE_URL}/aptitude/test/${testSessionId}/submit`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ answers })
     });
     if (!res.ok) throw new Error((await res.json()).detail || 'Failed to submit aptitude test');
@@ -257,6 +282,7 @@ export const api = {
   /** Start practice: returns questions WITHOUT correct answers.
    *  payload: { session_id, category, count?, difficulty?, role?, jd_text? } */
   async startPractice(payload) {
+    requireSession(payload?.session_id);
     return practiceRequest('/aptitude/practice/start', jsonPost(payload), 'Could not start practice');
   },
 
@@ -264,11 +290,13 @@ export const api = {
    *  time_taken_seconds?, mode: 'practice' | 'retry' }
    *  Returns { question_id, is_correct, correct_answer, explanation } */
   async submitPracticeAnswer(payload) {
+    requireSession(payload?.session_id);
     return practiceRequest('/aptitude/practice/answer', jsonPost(payload), 'Could not submit answer');
   },
 
   /** Previously missed questions (options shuffled). */
-  async getRetryQuestions(sessionId = 1, { category, limit = 10 } = {}) {
+  async getRetryQuestions(sessionId, { category, limit = 10 } = {}) {
+    requireSession(sessionId);
     const params = new URLSearchParams();
     if (category) params.set('category', category);
     params.set('limit', String(limit));
@@ -280,13 +308,15 @@ export const api = {
   },
 
   /** Category stats, weak/strong categories, recommendations. */
-  async getPracticeAnalysis(sessionId = 1) {
+  async getPracticeAnalysis(sessionId) {
+    requireSession(sessionId);
     return practiceRequest(`/aptitude/practice/analysis/${sessionId}`, {}, 'Could not load analysis');
   },
 
   /** Practice weak areas. payload: { session_id, count_per_category?, role?, jd_text? }
    *  Returns { weak_categories, recommendations, questions } */
   async practiceWeakAreas(payload) {
+    requireSession(payload?.session_id);
     return practiceRequest('/aptitude/practice/weak', jsonPost(payload), 'Could not load weak-area practice');
   }
 };

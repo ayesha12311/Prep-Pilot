@@ -4,7 +4,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.api.deps import get_current_user, get_owned_session, get_owned_test_session, owned_session_or_404
 from app.core.database import get_db
+from app.models.user import User
 from app.models.aptitude_result import AptitudeResult
 from pydantic import BaseModel
 from app.models.aptitude_question import AptitudeQuestion
@@ -40,7 +42,7 @@ router = APIRouter(prefix="/aptitude", tags=["Aptitude Test"])
 # --- EXISTING APTITUDE RESULT ROUTES ---
 
 @router.post("/submit/{session_id}", response_model=AptitudeResultResponse)
-def submit_aptitude_test(session_id: int, result_in: AptitudeResultCreate, db: Session = Depends(get_db)):
+def submit_aptitude_test(session_id: int, result_in: AptitudeResultCreate, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     """
     Evaluates submitted aptitude answers, calculates overall score, accuracy %,
     attempted/unattempted metrics, category breakdown, dynamic strengths/weaknesses,
@@ -50,13 +52,7 @@ def submit_aptitude_test(session_id: int, result_in: AptitudeResultCreate, db: S
       - Answer mapping: {"answers": {"quant_1": "B", ...}, "time_taken_seconds": 180}
       - Legacy format: {"section_scores": {"quant": 88, ...}} for backward compatibility.
     """
-    # Ensure candidate session exists for foreign key integrity
-    session = db.query(CandidateSession).filter(CandidateSession.id == session_id).first()
-    if not session:
-        session = CandidateSession(id=session_id, user_id=1, session_token=f"demo-session-{session_id}")
-        db.add(session)
-        db.commit()
-        db.refresh(session)
+    # Session existence/ownership is verified by get_owned_session
 
     # 1. Evaluated Submission Flow
     if result_in.answers is not None:
@@ -155,7 +151,7 @@ def submit_aptitude_test(session_id: int, result_in: AptitudeResultCreate, db: S
 
 
 @router.get("/report/{session_id}", response_model=AptitudeResultResponse)
-def get_aptitude_report(session_id: int, db: Session = Depends(get_db)):
+def get_aptitude_report(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     """
     Returns the latest complete evaluated aptitude report for the specified session.
     """
@@ -166,7 +162,7 @@ def get_aptitude_report(session_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/history/{session_id}", response_model=AptitudeHistoryResponse)
-def get_aptitude_history(session_id: int, db: Session = Depends(get_db)):
+def get_aptitude_history(session_id: int, _owned: CandidateSession = Depends(get_owned_session), db: Session = Depends(get_db)):
     """
     Returns all previous completed aptitude attempts for the session,
     ordered chronologically descending.
@@ -320,7 +316,8 @@ def delete_question(question_id: int, db: Session = Depends(get_db)):
 # --- MEMBER 2: TIMED TEST ENGINE & JD SELECTION ENDPOINTS ---
 
 @router.post("/test/start", response_model=AptitudeTestSessionResponse)
-def start_aptitude_test(test_in: AptitudeTestStartRequest, db: Session = Depends(get_db)):
+def start_aptitude_test(test_in: AptitudeTestStartRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    owned_session_or_404(db, user, test_in.session_id)
     now = datetime.utcnow()
 
     # Check for active existing test session to resume if not force_new
@@ -412,8 +409,7 @@ def start_aptitude_test(test_in: AptitudeTestStartRequest, db: Session = Depends
 
 
 @router.get("/test/{test_session_id}", response_model=AptitudeTestSessionResponse)
-def get_aptitude_test_session(test_session_id: int, db: Session = Depends(get_db)):
-    test_session = db.query(AptitudeTestSession).filter(AptitudeTestSession.id == test_session_id).first()
+def get_aptitude_test_session(test_session_id: int, test_session: AptitudeTestSession = Depends(get_owned_test_session), db: Session = Depends(get_db)):
     if not test_session:
         raise HTTPException(status_code=404, detail="Test session not found")
 
@@ -445,8 +441,7 @@ def get_aptitude_test_session(test_session_id: int, db: Session = Depends(get_db
 
 
 @router.post("/test/{test_session_id}/save-answer")
-def save_test_answer(test_session_id: int, payload: Dict[str, Optional[str]], db: Session = Depends(get_db)):
-    test_session = db.query(AptitudeTestSession).filter(AptitudeTestSession.id == test_session_id).first()
+def save_test_answer(test_session_id: int, payload: Dict[str, Optional[str]], test_session: AptitudeTestSession = Depends(get_owned_test_session), db: Session = Depends(get_db)):
     if not test_session:
         raise HTTPException(status_code=404, detail="Test session not found")
 
@@ -470,8 +465,7 @@ def save_test_answer(test_session_id: int, payload: Dict[str, Optional[str]], db
 
 
 @router.post("/test/{test_session_id}/submit", response_model=AptitudeTestResultResponse)
-def submit_test_session(test_session_id: int, submit_in: AptitudeTestSubmitRequest, db: Session = Depends(get_db)):
-    test_session = db.query(AptitudeTestSession).filter(AptitudeTestSession.id == test_session_id).first()
+def submit_test_session(test_session_id: int, submit_in: AptitudeTestSubmitRequest, test_session: AptitudeTestSession = Depends(get_owned_test_session), db: Session = Depends(get_db)):
     if not test_session:
         raise HTTPException(status_code=404, detail="Test session not found")
 
@@ -675,7 +669,8 @@ def _profile_or_404(db: Session, session_id: int) -> CandidateProfile:
 
 
 @router.post("/test/weighted/start", tags=["Aptitude Test"])
-def start_weighted_test(payload: TestStartRequest, db: Session = Depends(get_db)):
+def start_weighted_test(payload: TestStartRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    owned_session_or_404(db, user, payload.session_id)
     profile = _profile_or_404(db, payload.session_id)
     role = profile.target_role or ""
     jd = profile.job_description or ""
@@ -713,7 +708,8 @@ def start_weighted_test(payload: TestStartRequest, db: Session = Depends(get_db)
 
 @router.post("/test/finish", tags=["Aptitude Test"])
 @router.post("/test/weighted/finish", tags=["Aptitude Test"])
-def finish_test(payload: TestFinishRequest, db: Session = Depends(get_db)):
+def finish_test(payload: TestFinishRequest, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    owned_session_or_404(db, user, payload.session_id)
     profile = _profile_or_404(db, payload.session_id)
     if not payload.answers:
         raise HTTPException(status_code=400, detail="No answers submitted.")

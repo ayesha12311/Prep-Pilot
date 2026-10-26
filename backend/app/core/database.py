@@ -29,6 +29,11 @@ def ensure_sqlite_columns():
     try:
         conn = sqlite3.connect(db_path)
         c = conn.cursor()
+        existing_users = [col[1] for col in c.execute("PRAGMA table_info(users)").fetchall()]
+        if existing_users and "password_changed_at" not in existing_users:
+            c.execute("ALTER TABLE users ADD COLUMN password_changed_at DATETIME")
+            conn.commit()
+
         existing_resume = [col[1] for col in c.execute("PRAGMA table_info(resume_reports)").fetchall()]
         if existing_resume:
             needed_resume = [
