@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import ProfileSetup from './components/profile/ProfileSetup';
 import UnifiedDashboard from './components/dashboard/UnifiedDashboard';
+import InterviewReportPage from './pages/InterviewReportPage';
 
 export default function App() {
-  const [view, setView] = useState('setup'); // 'setup' | 'dashboard'
+  const [view, setView] = useState('setup'); // 'setup' | 'dashboard' | 'interview-report'
+  const [sessionId, setSessionId] = useState(1);
 
   return (
     <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between">
@@ -36,20 +38,47 @@ export default function App() {
             >
               2. Dashboard & Reports
             </button>
+            <button
+              onClick={() => setView('interview-report')}
+              className={`text-sm font-semibold px-3 py-1.5 rounded-lg transition ${
+                view === 'interview-report' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              3. Interview Report
+            </button>
           </nav>
         </div>
       </header>
 
       <main className="flex-1">
-        {view === 'setup' ? (
-          <ProfileSetup onProfileComplete={() => setView('dashboard')} />
-        ) : (
-          <UnifiedDashboard sessionId={1} onResetProfile={() => setView('setup')} />
+        {view === 'setup' && (
+          <ProfileSetup 
+            onProfileComplete={(sid) => {
+              if (sid) setSessionId(sid);
+              setView('dashboard');
+            }} 
+          />
+        )}
+        {view === 'dashboard' && (
+          <UnifiedDashboard 
+            sessionId={sessionId} 
+            onResetProfile={() => setView('setup')}
+            onOpenInterviewReport={(sid) => {
+              if (sid) setSessionId(sid);
+              setView('interview-report');
+            }}
+          />
+        )}
+        {view === 'interview-report' && (
+          <InterviewReportPage 
+            sessionId={sessionId} 
+            onBack={() => setView('dashboard')} 
+          />
         )}
       </main>
 
       <footer className="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
-        Prep-Pilot Placement Preparation Platform — Member 5 Integration & QA Verified Build
+        Prep-Pilot Placement Preparation Platform — Module 3 Foundation & Reports Verified Build
       </footer>
     </div>
   );

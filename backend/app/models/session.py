@@ -18,3 +18,4 @@ class Session(Base):
     resume_report = relationship("ResumeReport", back_populates="session", uselist=False, cascade="all, delete-orphan")
     aptitude_results = relationship("AptitudeResult", back_populates="session", cascade="all, delete-orphan")
     interview_reports = relationship("InterviewReport", back_populates="session", cascade="all, delete-orphan")
+    interview_sessions = relationship("InterviewSession", back_populates="session", cascade="all, delete-orphan")

@@ -2,10 +2,11 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.core.config import settings
 from app.core.database import engine, Base
+from app.core.migrations import apply_module3_migrations
 from app.api.router import api_router
 
-# Initialize all database tables
-Base.metadata.create_all(bind=engine)
+# Initialize all database tables and apply safe migrations
+apply_module3_migrations()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,

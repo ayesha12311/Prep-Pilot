@@ -65,3 +65,24 @@ uploads/
 # ---------- Generated ----------
 *.pyc
 *.pyo
+
+# Python virtual environments
+.venv/
+venv/
+backend/.venv311/
+backend/.venv/
+
+# Python cache
+_pycache_/
+*.pyc
+.pytest_cache/
+
+# Environment secrets
+.env
+.env.*
+
+# Node modules
+node_modules/
+
+# Database
+*.db
