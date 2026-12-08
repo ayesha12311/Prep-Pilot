@@ -6,6 +6,7 @@ from app.models.aptitude_result import AptitudeResult
 from app.models.aptitude_question import AptitudeQuestion
 from app.models.aptitude_test_session import AptitudeTestSession
 from app.models.interview_report import InterviewReport
+from app.models.interview import InterviewSession, InterviewQuestion, InterviewAnswer
 from app.models.interviewer_availability import InterviewerAvailability
 from app.models.practice_attempt import PracticeAttempt
 from app.models.generated_question_meta import GeneratedQuestionMeta
@@ -20,6 +21,9 @@ __all__ = [
     "AptitudeQuestion",
     "AptitudeTestSession",
     "InterviewReport",
+    "InterviewSession",
+    "InterviewQuestion",
+    "InterviewAnswer",
     "InterviewerAvailability",
     "PracticeAttempt",
     "GeneratedQuestionMeta",

@@ -1,0 +1,11 @@
+Pair_ID,Resume_Profile,Job_Description,Model_ATS_Score,Rater_1_Score_1to5 [PENDING],Rater_2_Score_1to5 [PENDING],Rater_3_Score_1to5 [PENDING],Rater_Consensus_Mean [PENDING],Comments [PENDING]
+PAIR_01,candidate_backend,backend_engineer,69.8,,,,,,
+PAIR_02,candidate_backend,devops_engineer,50.7,,,,,,
+PAIR_03,candidate_backend,frontend_developer,45.8,,,,,,
+PAIR_04,candidate_backend,data_analyst,44.9,,,,,,
+PAIR_05,candidate_backend,marketing_writer,29.7,,,,,,
+PAIR_06,candidate_frontend,frontend_developer,67.4,,,,,,
+PAIR_07,candidate_frontend,backend_engineer,42.8,,,,,,
+PAIR_08,candidate_frontend,data_analyst,40.1,,,,,,
+PAIR_09,candidate_fresher,backend_engineer,51.8,,,,,,
+PAIR_10,candidate_fresher,data_analyst,44.2,,,,,,

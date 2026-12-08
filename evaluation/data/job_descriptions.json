@@ -1,0 +1,22 @@
+{
+  "backend_engineer": {
+    "title": "Senior Backend Engineer",
+    "text": "\nWe are looking for a Senior Backend Engineer to join our core infrastructure team.\nRequirements:\n- Strong proficiency in Python, FastAPI, Django, and SQL.\n- Deep experience with PostgreSQL, Redis, and Database Optimization.\n- Hands-on expertise with REST API development, Microservices, and System Design.\n- Familiarity with Docker, Kubernetes, CI/CD, and Linux environments.\n- Bachelor's degree in Computer Science, B.Tech, or equivalent. Minimum 2 years experience.\nPreferred Skills:\n- Experience with Kafka, Message Queue, AWS, and Distributed Systems.\n- Unit testing with pytest and automated deployment pipelines.\n"
+  },
+  "frontend_developer": {
+    "title": "Frontend React Developer",
+    "text": "\nWe are seeking a talented Frontend React Developer to build responsive user interfaces.\nRequirements:\n- Solid experience with React, JavaScript, TypeScript, HTML, and CSS.\n- Familiarity with Tailwind CSS, Bootstrap, and modern frontend state management.\n- Integration experience with REST APIs and GraphQL.\n- Working knowledge of Git, GitHub, and Agile methodologies.\nPreferred Skills:\n- Exposure to Next.js, Vite, Jest, and UI/UX prototyping in Figma.\n- Experience with web performance optimization.\n"
+  },
+  "devops_engineer": {
+    "title": "DevOps & Cloud Engineer",
+    "text": "\nSeeking a Cloud DevOps Engineer to scale our cloud platforms.\nRequirements:\n- Strong knowledge of Docker, Kubernetes, Linux, and Shell Scripting.\n- Expertise in AWS, GCP, Terraform, and CI/CD automation with GitHub Actions.\n- Experience managing PostgreSQL databases, monitoring, and networking protocols.\nPreferred Skills:\n- Python scripting, Ansible, and security compliance automation.\n"
+  },
+  "data_analyst": {
+    "title": "Data Analyst",
+    "text": "\nSeeking a Data Analyst to interpret large-scale operational data.\nRequirements:\n- Proficient in SQL, Python, Excel, and Data Analysis.\n- Strong grounding in Quantitative techniques, statistics, and business reporting.\n- Experience creating dashboards in Tableau or Power BI.\nPreferred Skills:\n- Familiarity with Pandas, NumPy, Machine Learning concepts, and R.\n"
+  },
+  "marketing_writer": {
+    "title": "Content Writer & Communications Lead",
+    "text": "\nLooking for an experienced Content Writer to lead communications.\nRequirements:\n- Exceptional English verbal ability, grammar, article writing, and proofreading.\n- Experience in digital marketing, social media copy, and stakeholder presentations.\n- Collaboration with customer support and sales teams.\nPreferred Skills:\n- Basic understanding of SEO, creative storytelling, and public relations.\n"
+  }
+}

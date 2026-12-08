@@ -1,0 +1,203 @@
+{
+  "D1_synthetic_perturbation": {
+    "test_name": "D.1_SYNTHETIC_Skill_Gap_Perturbation",
+    "data_tag": "SYNTHETIC",
+    "num_trials": 5,
+    "total_ground_truth_modifications": 30,
+    "aggregate_true_positives": 28,
+    "aggregate_false_positives": 1,
+    "aggregate_false_negatives": 1,
+    "aggregate_precision": 0.966,
+    "aggregate_recall": 0.966,
+    "aggregate_f1_score": 0.966,
+    "trials": [
+      {
+        "trial_id": "SYNTHETIC_TRIAL_1",
+        "base_resume": "candidate_backend",
+        "target_jd": "backend_engineer",
+        "injected_skills": [
+          "Kafka",
+          "GraphQL",
+          "Kubernetes"
+        ],
+        "removed_skills": [
+          "FastAPI",
+          "Redis",
+          "Django"
+        ],
+        "detected_in_required_matched": [],
+        "detected_in_all_matched": [
+          "Kafka",
+          "GraphQL",
+          "Kubernetes"
+        ],
+        "detected_in_missing": [
+          "FastAPI",
+          "Redis",
+          "Django"
+        ],
+        "true_positives": 6,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0
+      },
+      {
+        "trial_id": "SYNTHETIC_TRIAL_2",
+        "base_resume": "candidate_frontend",
+        "target_jd": "frontend_developer",
+        "injected_skills": [
+          "Vue.js",
+          "Angular",
+          "Next.js"
+        ],
+        "removed_skills": [
+          "React",
+          "TypeScript",
+          "Tailwind CSS"
+        ],
+        "detected_in_required_matched": [],
+        "detected_in_all_matched": [
+          "Vue.js",
+          "Angular"
+        ],
+        "detected_in_missing": [
+          "React",
+          "TypeScript",
+          "Tailwind CSS"
+        ],
+        "true_positives": 5,
+        "false_positives": 0,
+        "false_negatives": 1,
+        "precision": 1.0,
+        "recall": 0.833,
+        "f1_score": 0.909
+      },
+      {
+        "trial_id": "SYNTHETIC_TRIAL_3",
+        "base_resume": "candidate_fresher",
+        "target_jd": "backend_engineer",
+        "injected_skills": [
+          "PostgreSQL",
+          "FastAPI",
+          "Docker"
+        ],
+        "removed_skills": [
+          "Python",
+          "SQL",
+          "Flask"
+        ],
+        "detected_in_required_matched": [
+          "PostgreSQL",
+          "FastAPI"
+        ],
+        "detected_in_all_matched": [
+          "PostgreSQL",
+          "FastAPI",
+          "Docker"
+        ],
+        "detected_in_missing": [
+          "Python",
+          "SQL",
+          "Flask"
+        ],
+        "true_positives": 6,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0
+      },
+      {
+        "trial_id": "SYNTHETIC_TRIAL_4",
+        "base_resume": "candidate_backend",
+        "target_jd": "devops_engineer",
+        "injected_skills": [
+          "Terraform",
+          "Ansible",
+          "Kubernetes"
+        ],
+        "removed_skills": [
+          "Docker",
+          "Linux",
+          "Git"
+        ],
+        "detected_in_required_matched": [
+          "Terraform",
+          "Kubernetes"
+        ],
+        "detected_in_all_matched": [
+          "Terraform",
+          "Ansible",
+          "Kubernetes"
+        ],
+        "detected_in_missing": [
+          "Docker",
+          "Linux",
+          "Git"
+        ],
+        "true_positives": 6,
+        "false_positives": 0,
+        "false_negatives": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1_score": 1.0
+      },
+      {
+        "trial_id": "SYNTHETIC_TRIAL_5",
+        "base_resume": "candidate_frontend",
+        "target_jd": "data_analyst",
+        "injected_skills": [
+          "Tableau",
+          "Power BI",
+          "Excel"
+        ],
+        "removed_skills": [
+          "JavaScript",
+          "HTML",
+          "CSS"
+        ],
+        "detected_in_required_matched": [
+          "Tableau",
+          "Power BI",
+          "Excel"
+        ],
+        "detected_in_all_matched": [
+          "Tableau",
+          "Power BI",
+          "Excel"
+        ],
+        "detected_in_missing": [
+          "HTML",
+          "CSS"
+        ],
+        "true_positives": 5,
+        "false_positives": 1,
+        "false_negatives": 0,
+        "precision": 0.833,
+        "recall": 1.0,
+        "f1_score": 0.909
+      }
+    ]
+  },
+  "D2_priority_and_taxonomy": {
+    "test_name": "D.2_Priority_and_Taxonomy_Consistency",
+    "priority_verifications": {
+      "high_freq_required_python": "High",
+      "required_short_list_sql": "High",
+      "non_required_docker": "Low"
+    },
+    "taxonomy_sample_mappings": {
+      "Python": "Languages",
+      "React": "Frontend",
+      "FastAPI": "Backend & Frameworks",
+      "PostgreSQL": "Databases",
+      "Docker": "Cloud & DevOps",
+      "Machine Learning": "Data & AI",
+      "System Design": "System Architecture",
+      "Git": "Tools & Methodologies"
+    },
+    "is_taxonomy_consistent": true
+  }
+}

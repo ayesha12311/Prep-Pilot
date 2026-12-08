@@ -66,6 +66,24 @@ def ensure_sqlite_columns():
                 if col not in existing_aptitude:
                     c.execute(f"ALTER TABLE aptitude_results ADD COLUMN {col} {col_type}")
             conn.commit()
+        existing_interview = [col[1] for col in c.execute("PRAGMA table_info(interview_reports)").fetchall()]
+        if existing_interview:
+            needed_interview = [
+                ("interview_id", "INTEGER"),
+                ("overall_score", "REAL"),
+                ("strengths", "JSON"),
+                ("weaknesses", "JSON"),
+                ("advice", "TEXT"),
+                ("speech_score", "REAL"),
+                ("visual_score", "REAL"),
+                ("per_question", "JSON"),
+                ("status", "VARCHAR DEFAULT 'completed'"),
+                ("created_at", "DATETIME"),
+            ]
+            for col, col_type in needed_interview:
+                if col not in existing_interview:
+                    c.execute(f"ALTER TABLE interview_reports ADD COLUMN {col} {col_type}")
+            conn.commit()
         conn.close()
     except Exception as e:
         print(f"[Database] SQLite schema check warning: {e}")

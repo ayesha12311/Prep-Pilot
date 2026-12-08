@@ -1,0 +1,83 @@
+{
+  "environment": {
+    "python": "3.13.9 | packaged by Anaconda, Inc. | (main, Oct 21 2025, 19:09:58) [MSC v.1929 64 bit (AMD64)]",
+    "os": "win32",
+    "date": "2026-10-16"
+  },
+  "A1_suite_regression": {
+    "test_name": "A.1_Existing_Test_Suite_Regression",
+    "exit_code": 0,
+    "total_tests": 166,
+    "passed": 166,
+    "failed": 0,
+    "skipped": 0,
+    "warnings": 410,
+    "elapsed_seconds": 28.72,
+    "raw_summary_line": "===================== 166 passed, 410 warnings in 17.21s ======================"
+  },
+  "A2_api_robustness": {
+    "test_name": "A.2_API_Boundary_Robustness",
+    "total_test_cases": 8,
+    "passed_cases": 8,
+    "failed_cases": 0,
+    "pass_rate_pct": 100.0,
+    "details": [
+      {
+        "case": "empty_file_upload_0_bytes",
+        "expected_status": 422,
+        "actual_status": 422,
+        "passed": true,
+        "response_detail": "The uploaded file is empty (0 bytes)."
+      },
+      {
+        "case": "unsupported_doc_format",
+        "expected_status": 422,
+        "actual_status": 422,
+        "passed": true,
+        "response_detail": "Old binary .doc format is not supported. Please convert your document to .docx or .pdf and re-upload."
+      },
+      {
+        "case": "invalid_extension_exe",
+        "expected_status": 422,
+        "actual_status": 422,
+        "passed": true,
+        "response_detail": "Unsupported file type '.exe'. Accepted formats: .pdf, .docx"
+      },
+      {
+        "case": "file_without_extension",
+        "expected_status": 422,
+        "actual_status": 422,
+        "passed": true,
+        "response_detail": "File has no extension. Only .pdf and .docx files are supported."
+      },
+      {
+        "case": "corrupted_pdf_stream",
+        "expected_status": 422,
+        "actual_status": 422,
+        "passed": true,
+        "response_detail": "Corrupted or unreadable PDF: Failed to open stream"
+      },
+      {
+        "case": "oversized_file_exceeds_5mb",
+        "expected_status": 422,
+        "actual_status": 422,
+        "passed": true,
+        "response_detail": "File size (5.0 MB) exceeds the maximum allowed size (5 MB)."
+      },
+      {
+        "case": "analyze_nonexistent_profile",
+        "expected_status": 404,
+        "actual_status": 404,
+        "passed": true,
+        "response_detail": "Candidate profile not found for this session. Please complete Profile Setup first."
+      },
+      {
+        "case": "invalid_or_expired_reset_token",
+        "expected_status": 400,
+        "actual_status": 400,
+        "passed": true,
+        "response_detail": "Invalid or expired reset link."
+      }
+    ]
+  }
+}
