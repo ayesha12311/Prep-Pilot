@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, UploadFile, File, Form, status
 from fastapi.responses import JSONResponse
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from datetime import datetime
@@ -30,13 +31,12 @@ from app.schemas.interview import (
     APIErrorResponse,
 )
 
-from app.agents import evaluate_content, evaluate_communication
+from app.agents import evaluate_content, evaluate_communication, evaluate_speech
 from app.agents.contracts import QuestionItemSchema
 from app.agents.question_generator import generate_questions
 from app.agents.stubs import (
     decide_next,
     transcribe,
-    evaluate_speech,
     evaluate_visual,
     generate_report,
 )
@@ -574,15 +574,16 @@ async def submit_turn_answer(
         )
 
     final_text = answer_text or ""
-    if audio and not final_text:
-        temp_dir = tempfile.gettempdir()
-        temp_path = os.path.join(temp_dir, f"turn_{interview_id}_{int(datetime.utcnow().timestamp())}.webm")
+    speech_eval = None
+    if audio:
+        temp = tempfile.NamedTemporaryFile(suffix=".webm", delete=False)
+        temp_path = temp.name
         try:
-            content = await audio.read()
-            with open(temp_path, "wb") as f:
-                f.write(content)
-            res = transcribe(temp_path)
-            final_text = res.get("transcript", "")
+            with temp:
+                temp.write(await audio.read())
+            if not final_text:
+                final_text = transcribe(temp_path).get("transcript", "")
+            speech_eval = await run_in_threadpool(evaluate_speech, temp_path, final_text)
         finally:
             if os.path.exists(temp_path):
                 try:
@@ -600,7 +601,6 @@ async def submit_turn_answer(
 
     content_eval = evaluate_content(question.question_text, final_text, question.expected_points or [])
     comm_eval = evaluate_communication(final_text)
-    speech_eval = evaluate_speech("", final_text)
     visual_eval = evaluate_visual(landmark_dict) if interview.camera_opt_in else None
 
     answer_record = InterviewAnswer(
