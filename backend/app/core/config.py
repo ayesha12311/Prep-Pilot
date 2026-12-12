@@ -14,6 +14,7 @@ class Settings(BaseSettings):
         # --- LLM layer (aptitude question generation, explanations, etc.) ---
     # LLM_PROVIDER: gemini | groq | openrouter | ollama
     LLM_PROVIDER: str = "gemini"
+    LLM_TEMPERATURE: float = 0.4
     LLM_API_KEY: str = ""
     LLM_MODEL: str = ""                 # optional: a preferred model that is tried FIRST. Empty = fully automatic
     LLM_AUTO_MODELS: bool = True        # discover every usable model on the key and fall through them
