@@ -109,7 +109,7 @@ class VisualEvaluationSchema(BaseModel):
 
 class ReportGenerationSchema(BaseModel):
     """Person 1: generate_report return shape"""
-    overall_score: float = Field(..., ge=0.0, le=10.0)
+    overall_score: Optional[float] = Field(..., ge=0.0, le=10.0)
     strengths: List[str] = Field(default_factory=list)
     weaknesses: List[str] = Field(default_factory=list)
     advice: str
