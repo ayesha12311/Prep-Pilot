@@ -8,9 +8,11 @@ export const VIEW_PATHS = {
   aptitude_bank: '/aptitude',
   aptitude_quiz: '/aptitude/quiz',
   aptitude_report: '/aptitude/report',
+  voice_test: '/voice-test',
 };
 
 export const pathToView = (pathname) => {
+  if (pathname === '/voice-test') return 'voice_test';
   if (pathname === '/aptitude/report') return 'aptitude_report';
   if (pathname === '/aptitude/quiz' || pathname === '/aptitude-quiz') return 'aptitude_quiz';
   if (pathname === '/aptitude' || pathname === '/aptitude-bank') return 'aptitude';

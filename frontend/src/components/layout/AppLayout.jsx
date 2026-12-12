@@ -259,7 +259,11 @@ export default function AppLayout() {
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Mic className="w-4 h-4 text-purple-500" />
+                  <Mic className={`w-4 h-4 ${
+                    view === 'interview'
+                      ? isDark ? 'text-cyan-400' : 'text-indigo-600'
+                      : 'text-purple-500'
+                  }`} />
                   <span>Mock Interview</span>
                 </div>
                 <span className={`text-[10px] font-bold ${isDark ? 'text-purple-400' : 'text-purple-600'}`}>AI Active</span>
