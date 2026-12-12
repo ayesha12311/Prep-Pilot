@@ -71,7 +71,8 @@ export default function UnifiedDashboard({
   sessionId,
   onResetProfile,
   onOpenAptitudeBank,
-  onOpenAptitudeQuiz
+  onOpenAptitudeQuiz,
+  onOpenInterview
 }) {
   const { isDark } = useTheme();
   const [data, setData] = useState(null);
@@ -958,6 +959,15 @@ export default function UnifiedDashboard({
                 >
                   {interview_report ? `${interview_report.total_score}% Score` : 'Pending'}
                 </span>
+                {onOpenInterview && (
+                  <button
+                    onClick={onOpenInterview}
+                    className="px-3 py-1.5 bg-cyan-600/90 hover:bg-cyan-500 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 shadow"
+                  >
+                    <Mic className="w-3.5 h-3.5" />
+                    AI Voice Test
+                  </button>
+                )}
                 <button
                   onClick={handleSimulateInterview}
                   disabled={actionLoading === 'interview'}

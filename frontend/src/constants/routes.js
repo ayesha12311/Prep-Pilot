@@ -4,6 +4,7 @@ export const VIEW_PATHS = {
   setup: '/setup',
   resume: '/resume',
   interview: '/interview',
+  voice_test: '/voice-test',
   aptitude: '/aptitude',
   aptitude_bank: '/aptitude',
   aptitude_quiz: '/aptitude/quiz',
@@ -11,6 +12,7 @@ export const VIEW_PATHS = {
 };
 
 export const pathToView = (pathname) => {
+  if (pathname === '/voice-test') return 'voice_test';
   if (pathname === '/aptitude/report') return 'aptitude_report';
   if (pathname === '/aptitude/quiz' || pathname === '/aptitude-quiz') return 'aptitude_quiz';
   if (pathname === '/aptitude' || pathname === '/aptitude-bank') return 'aptitude';

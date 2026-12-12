@@ -11,7 +11,11 @@ class Settings(BaseSettings):
     # SQLite default for local development, easily swappable to PostgreSQL
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./prep_pilot.db")
 
-        # --- LLM layer (aptitude question generation, explanations, etc.) ---
+    # Speech-to-text (Whisper)
+    PREP_PILOT_WHISPER_MODEL: str = "tiny"
+    PREP_PILOT_PRELOAD_WHISPER: bool = True
+
+    # --- LLM layer (aptitude question generation, explanations, etc.) ---
     # LLM_PROVIDER: gemini | groq | openrouter | ollama
     LLM_PROVIDER: str = "gemini"
     LLM_TEMPERATURE: float = 0.4
@@ -66,4 +70,4 @@ class Settings(BaseSettings):
         env_file = ".env"
         extra = "ignore"
 
-settings = Settings()
+settings = Settings()

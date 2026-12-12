@@ -1,3 +1,5 @@
+import os
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.sessions import SessionMiddleware
@@ -21,9 +23,21 @@ try:
 except Exception as _e:
     print(f"[Main] Aptitude questions auto-seed check: {_e}")
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if settings.PREP_PILOT_PRELOAD_WHISPER and not os.getenv("PYTEST_CURRENT_TEST"):
+        try:
+            from app.services.stt_service import initialize_model
+            initialize_model()
+        except Exception as exc:
+            print(f"[Main] Whisper startup preload skipped/failed: {exc}")
+    yield
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
-    openapi_url=f"{settings.API_V1_STR}/openapi.json"
+    openapi_url=f"{settings.API_V1_STR}/openapi.json",
+    lifespan=lifespan,
 )
 
 # CORS setup for frontend connection
