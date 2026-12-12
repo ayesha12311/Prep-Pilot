@@ -22,7 +22,7 @@ export function useSpeech() {
   }, [isSupported]);
 
   const speak = useCallback(
-    (text) => {
+    (text, { onStart, onFinish } = {}) => {
       if (!isSupported) {
         setError('Speech output is not supported in this browser.');
         return false;
@@ -47,10 +47,17 @@ export function useSpeech() {
       utterance.rate = 1;
       utterance.pitch = 1;
 
-      utterance.onstart = () => setIsSpeaking(true);
-      utterance.onend = () => setIsSpeaking(false);
+      utterance.onstart = () => {
+        setIsSpeaking(true);
+        onStart?.();
+      };
+      utterance.onend = () => {
+        setIsSpeaking(false);
+        onFinish?.(true);
+      };
       utterance.onerror = (event) => {
         setIsSpeaking(false);
+        onFinish?.(false);
         if (event?.error !== 'canceled' && event?.error !== 'interrupted') {
           setError('Unable to play the spoken question.');
         }
