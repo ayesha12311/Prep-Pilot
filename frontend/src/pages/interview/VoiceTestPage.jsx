@@ -233,6 +233,7 @@ export default function VoiceTestPage() {
               autoPlay
               muted
               playsInline
+              style={{ transform: 'scaleX(-1)' }}
               className="w-full max-w-sm rounded-lg bg-black border border-theme-subtle"
             />
             <p className="text-xs text-theme-secondary">
