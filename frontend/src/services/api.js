@@ -40,6 +40,38 @@ async function practiceRequest(path, options = {}, fallbackMsg = 'Request failed
   return res.json();
 }
 
+/** Fail fast instead of calling an interview endpoint without an interview id. */
+function requireInterview(interviewId) {
+  if (interviewId === null || interviewId === undefined || interviewId === '') {
+    throw new Error('No interview in progress. Please start the interview again.');
+  }
+  return interviewId;
+}
+
+/** Shared fetch wrapper for AI interview endpoints. Interview routes return
+ *  { error, code } on 404 but { detail } on 401/422, so read both. Keeps HTTP
+ *  status and the backend error code on the thrown error so the UI can react. */
+async function interviewRequest(path, options = {}, fallbackMsg = 'Interview request failed') {
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: authHeaders(options.headers) });
+  if (!res.ok) {
+    let detail = fallbackMsg;
+    let code;
+    try {
+      const err = await res.json();
+      const msg = err.error || err.detail;
+      if (typeof msg === 'string') detail = msg;
+      else if (Array.isArray(msg) && msg[0]?.msg) detail = msg[0].msg;
+      else if (msg) detail = JSON.stringify(msg);
+      code = err.code;
+    } catch {}
+    const error = new Error(detail);
+    error.status = res.status;
+    if (code) error.code = code;
+    throw error;
+  }
+  return res.json();
+}
+
 export const api = {
   async register(email, password, fullName) {
     const res = await fetch(`${API_BASE_URL}/auth/register`, {
@@ -161,7 +193,17 @@ export const api = {
   async getProfile(sessionId) {
     requireSession(sessionId);
     const res = await fetch(`${API_BASE_URL}/profile/${sessionId}`, { headers: authHeaders() });
-    if (!res.ok) throw new Error((await res.json()).detail || 'Profile fetch failed');
+    if (!res.ok) {
+      let detail;
+      try {
+        detail = (await res.json()).detail;
+      } catch {
+        // Non-JSON error body: fall back to the default message below
+      }
+      const error = new Error(detail || 'Profile fetch failed');
+      error.status = res.status;
+      throw error;
+    }
     return res.json();
   },
 
@@ -318,5 +360,76 @@ export const api = {
   async practiceWeakAreas(payload) {
     requireSession(payload?.session_id);
     return practiceRequest('/aptitude/practice/weak', jsonPost(payload), 'Could not load weak-area practice');
+  },
+
+  // ---------- AI Bot Interview (Module 3, Person 4) ----------
+
+  /** Start (or resume) an AI interview for the candidate's session.
+   *  Returns { interview_id, session_id, mode, camera_opt_in, status, questions_count, message } */
+  async startAIInterview(sessionId, cameraOptIn = false) {
+    requireSession(sessionId);
+    if (typeof sessionId === 'string' && !sessionId.trim()) {
+      throw new Error('No active session yet. Please wait for login to finish.');
+    }
+    return interviewRequest(
+      `/interview/ai/start/${sessionId}`,
+      jsonPost({ camera_opt_in: Boolean(cameraOptIn) }),
+      'Could not start the interview'
+    );
+  },
+
+  /** Generated questions, ordered by order_index.
+   *  Each: { id, interview_id, question_text, based_on, type, intent, expected_points, order_index } */
+  async getAIQuestions(interviewId) {
+    requireInterview(interviewId);
+    return interviewRequest(`/interview/ai/${interviewId}/questions`, {}, 'Could not load interview questions');
+  },
+
+  /** Speech-to-text for one recorded answer. Returns { transcript, duration_sec, language } */
+  async transcribeInterviewAudio(interviewId, audioBlob) {
+    requireInterview(interviewId);
+    if (!audioBlob) throw new Error('No audio was recorded.');
+    const formData = new FormData();
+    formData.append('audio', audioBlob, 'answer.webm');
+    // No Content-Type header: the browser sets the multipart boundary.
+    return interviewRequest(
+      `/interview/ai/${interviewId}/transcribe`,
+      { method: 'POST', body: formData },
+      'Could not transcribe the answer'
+    );
+  },
+
+  /** Submit one answer. answerData: { questionId, answerText?, audioBlob?, landmarks? }
+   *  landmarks may be an object or a JSON string (only used if the camera was opted in).
+   *  Returns { transcript, action: 'follow_up'|'next'|'repeat'|'end', ack, spoken_text, question_id, probe_type } */
+  async submitInterviewAnswer(interviewId, { questionId, answerText, audioBlob, landmarks } = {}) {
+    requireInterview(interviewId);
+    if (questionId === null || questionId === undefined || questionId === '') {
+      throw new Error('Missing question id for this answer.');
+    }
+    const formData = new FormData();
+    formData.append('question_id', String(questionId));
+    if (answerText) formData.append('answer_text', answerText);
+    if (audioBlob) formData.append('audio', audioBlob, 'answer.webm');
+    if (landmarks) {
+      formData.append('landmarks', typeof landmarks === 'string' ? landmarks : JSON.stringify(landmarks));
+    }
+    // No Content-Type header: the browser sets the multipart boundary.
+    return interviewRequest(
+      `/interview/ai/${interviewId}/answer`,
+      { method: 'POST', body: formData },
+      'Could not submit the answer'
+    );
+  },
+
+  /** Close the interview and generate its report (safe to call twice).
+   *  Returns { interview_id, session_id, status, report_id, overall_score, message } */
+  async finishAIInterview(interviewId) {
+    requireInterview(interviewId);
+    return interviewRequest(
+      `/interview/ai/${interviewId}/finish`,
+      { method: 'POST' },
+      'Could not finish the interview'
+    );
   }
 };

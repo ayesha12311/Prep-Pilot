@@ -248,15 +248,23 @@ export default function AppLayout() {
 
               {/* Mock Interview */}
               <button
-                onClick={() => handleNav('dashboard')}
+                onClick={() => handleNav('interview')}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                  isDark
-                    ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  view === 'interview'
+                    ? isDark
+                      ? 'bg-gradient-to-r from-cyan-500/15 to-indigo-500/15 text-cyan-400 border border-cyan-500/30 shadow-sm'
+                      : 'bg-gradient-to-r from-cyan-50 to-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs font-bold'
+                    : isDark
+                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Mic className="w-4 h-4 text-purple-500" />
+                  <Mic className={`w-4 h-4 ${
+                    view === 'interview'
+                      ? isDark ? 'text-cyan-400' : 'text-indigo-600'
+                      : 'text-purple-500'
+                  }`} />
                   <span>Mock Interview</span>
                 </div>
                 <span className={`text-[10px] font-bold ${isDark ? 'text-purple-400' : 'text-purple-600'}`}>AI Active</span>

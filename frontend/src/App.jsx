@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useOutletContext } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useOutletContext, useParams } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -17,6 +17,8 @@ import ResumeStudioPage from './components/resume/ResumeStudioPage';
 import QuestionBank from './components/aptitude/QuestionBank';
 import AptitudeQuiz from './components/aptitude/AptitudeQuiz';
 import AptitudeReport from './components/aptitude/AptitudeReport';
+import InterviewSetup from './components/interview/InterviewSetup';
+import InterviewRoom from './components/interview/InterviewRoom';
 
 function DashboardPage() {
   const { handleNav } = useOutletContext();
@@ -94,6 +96,53 @@ function AptitudeReportPage() {
   );
 }
 
+function InterviewSetupPage() {
+  const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <InterviewSetup
+        sessionId={sessionId}
+        onStarted={(response) => handleNav(`/interview/room/${response.interview_id}`)}
+        onGoToSetup={() => handleNav('setup')}
+        onCancel={() => handleNav('dashboard')}
+      />
+    </div>
+  );
+}
+
+function InterviewRoomPage() {
+  const { handleNav } = useOutletContext();
+  const { interviewId } = useParams();
+  const validId = /^[1-9]\d*$/.test(interviewId || '');
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      {validId ? (
+        <InterviewRoom
+          key={interviewId}
+          interviewId={Number(interviewId)}
+          onFinished={() => handleNav('dashboard')}
+          onExit={() => handleNav('dashboard')}
+        />
+      ) : (
+        <div className="max-w-3xl mx-auto rounded-2xl border shadow-xl p-6 sm:p-8 space-y-4 bg-white border-slate-200 text-slate-900 dark:bg-[#0d111d] dark:border-slate-800 dark:text-slate-100">
+          <h2 className="text-xl font-extrabold tracking-tight">Invalid interview link</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            This interview link is not valid. Start a new interview from the setup page.
+          </p>
+          <button
+            type="button"
+            onClick={() => handleNav('interview')}
+            className="px-5 py-2 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-md shadow-purple-500/20"
+          >
+            Go to Interview Setup
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -156,6 +205,8 @@ export default function App() {
               <Route path="/aptitude" element={<AptitudeBankPage />} />
               <Route path="/aptitude/quiz" element={<AptitudeQuizPage />} />
               <Route path="/aptitude/report" element={<AptitudeReportPage />} />
+              <Route path="/interview" element={<InterviewSetupPage />} />
+              <Route path="/interview/room/:interviewId" element={<InterviewRoomPage />} />
 
               {/* Backward compatibility redirects */}
               <Route path="/aptitude-bank" element={<Navigate to="/aptitude" replace />} />
