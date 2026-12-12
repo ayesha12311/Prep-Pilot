@@ -29,7 +29,7 @@ function DashboardPage() {
       onResetProfile={() => handleNav('setup')}
       onOpenAptitudeBank={() => handleNav('aptitude')}
       onOpenAptitudeQuiz={() => handleNav('aptitude_quiz')}
-      onOpenInterview={() => handleNav('voice_test')}
+      onOpenInterview={() => handleNav('interview')}
     />
   );
 }
