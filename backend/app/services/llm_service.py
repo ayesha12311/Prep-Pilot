@@ -15,13 +15,27 @@ import json
 import logging
 import re
 import time
+from contextvars import ContextVar
 from typing import Any, Optional
 
 import httpx
+from pydantic import JsonValue, TypeAdapter, ValidationError
 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
+_JSON_REPLY = TypeAdapter(dict[str, JsonValue] | list[JsonValue])
+_MAX_JSON_BACKOFF_SECONDS = 10
+_backoff_left = ContextVar[int | None]("json_backoff_left", default=None)
+
+
+def _backoff(seconds: int) -> None:
+    remaining = _backoff_left.get()
+    if remaining is not None:
+        seconds = min(seconds, remaining)
+        _backoff_left.set(remaining - seconds)
+    if seconds:
+        time.sleep(seconds)
 
 
 class LLMError(Exception):
@@ -266,7 +280,7 @@ def generate_text(
     attempts = settings.LLM_MAX_RETRIES if len(chain) == 1 else 1
     last_err: Optional[Exception] = None
 
-    for model in chain:
+    for index, model in enumerate(chain):
         for attempt in range(1, attempts + 1):
             try:
                 text = call(
@@ -284,8 +298,10 @@ def generate_text(
                 if status == 429 or status >= 500:
                     _cool(model, 60 if status == 429 else 45)
                     if attempt < attempts:
-                        time.sleep(2 * attempt)
+                        _backoff(2 * attempt)
                         continue
+                    if json_mode and status == 429 and index + 1 < len(chain):
+                        _backoff(min(2 * (index + 1), 8))
                     logger.warning("%s returned %s. Trying next model.", model, status)
                     break
                 if status in (403, 404):
@@ -300,7 +316,7 @@ def generate_text(
                 last_err = e
                 _cool(model, 30)
                 if attempt < attempts:
-                    time.sleep(2 * attempt)
+                    _backoff(2 * attempt)
                     continue
                 logger.warning("%s network/timeout error. Trying next model.", model)
                 break
@@ -327,10 +343,18 @@ def _extract_json(text: str) -> Any:
     raise LLMError(f"Model did not return valid JSON: {text[:200]}")
 
 
+def _validated_json(text: str) -> dict | list:
+    """Check the shared response shape. Callers validate task-specific fields."""
+    try:
+        return _JSON_REPLY.validate_python(_extract_json(text), strict=True)
+    except ValidationError as exc:
+        raise LLMError("Expected a JSON object or array") from exc
+
+
 def generate_json(
     prompt: str,
     system: Optional[str] = None,
-    temperature: float = 0.4,
+    temperature: float | None = None,
     parse_retries: int = 1,
     *,
     provider: str | None = None,
@@ -339,6 +363,8 @@ def generate_json(
     timeout: float | None = None,
 ) -> Any:
     """Ask the LLM for JSON and return the parsed object (dict or list)."""
+    if temperature is None:
+        temperature = settings.LLM_TEMPERATURE
     # Explicit calls are single-shot and never use discovery or shared cooldowns.
     if any(value is not None for value in (provider, model, api_key, timeout)):
         target = provider if provider is not None else _provider()
@@ -352,21 +378,27 @@ def generate_json(
         call = _call_gemini if target == "gemini" else _call_openai_compatible
         try:
             raw = call(
-                model or defaults["model"], prompt, system, temperature, True,
+                model or (settings.LLM_MODEL.strip() if provider is None else "") or defaults["model"],
+                prompt, system, temperature, True,
                 base_url=defaults["base_url"] if provider is not None else _base_url(),
                 api_key=api_key,
                 timeout=settings.LLM_TIMEOUT_SECONDS if timeout is None else timeout,
             )
-            return _extract_json(raw)
+            return _validated_json(raw)
         except (httpx.HTTPError, ValueError, AttributeError, TypeError) as exc:
             raise LLMError(f"{target} request or response failed") from exc
 
-    last_err: Optional[Exception] = None
-    for _ in range(parse_retries + 1):
-        raw = generate_text(prompt, system=system, temperature=temperature, json_mode=True)
-        try:
-            return _extract_json(raw)
-        except LLMError as e:
-            last_err = e
-            logger.warning("JSON parse failed, retrying: %s", e)
-    raise LLMError(str(last_err))
+    # All parse attempts share one budget, isolated from concurrent calls.
+    token = _backoff_left.set(_MAX_JSON_BACKOFF_SECONDS)
+    try:
+        last_err: Optional[Exception] = None
+        for _ in range(parse_retries + 1):
+            raw = generate_text(prompt, system=system, temperature=temperature, json_mode=True)
+            try:
+                return _validated_json(raw)
+            except LLMError as e:
+                last_err = e
+                logger.warning("JSON parse failed, retrying: %s", e)
+        raise LLMError(str(last_err))
+    finally:
+        _backoff_left.reset(token)

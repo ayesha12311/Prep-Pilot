@@ -396,7 +396,8 @@ def finish_ai_interview(
     existing_report.completed_at = datetime.utcnow()
 
     # Compatibility fields for legacy dashboard
-    existing_report.total_score = round((existing_report.overall_score or 8.0) * 10.0, 1)
+    score = existing_report.overall_score
+    existing_report.total_score = 80.0 if score is None else round(score * 10.0, 1)
     existing_report.feedback = existing_report.advice
     existing_report.suggestions = existing_report.strengths + existing_report.weaknesses
 

@@ -4,12 +4,12 @@ These stubs allow Persons 1, 2, 3, 4, 5 to develop and test concurrently against
 schema-valid outputs without changing callers when real implementations are merged.
 """
 from typing import Optional, List, Dict, Any
+from app.agents.report_agent import generate_report as generate_report
 from app.agents.contracts import (
     QuestionItemSchema,
     DialogueDecisionSchema,
     TranscribeResultSchema,
     VisualEvaluationSchema,
-    ReportGenerationSchema,
     DialogueActionEnum,
     ProbeTypeEnum,
     QuestionTypeEnum
@@ -192,40 +192,4 @@ def evaluate_visual(landmarks: Optional[Dict[str, Any]]) -> Optional[Dict[str, A
         eye_contact_pct=84.0,
         posture_stability=91.5,
         gesture_frequency=12.0
-    ).model_dump()
-
-
-# ============================================================================
-# Person 1: Report Agent Stub
-# ============================================================================
-
-def generate_report(per_question_results: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """
-    Synthesizes overall report from all per-question evaluator results.
-    Compatible with Module 4 (Human Interview) report schema.
-    """
-    # Calculate average score across questions if results exist
-    scores = []
-    for q in per_question_results:
-        cs = q.get("content_score")
-        if cs is not None:
-            scores.append(cs)
-        comms = q.get("comm_score")
-        if comms is not None:
-            scores.append(comms)
-
-    avg_score = round(sum(scores) / len(scores), 1) if scores else 8.2
-
-    return ReportGenerationSchema(
-        overall_score=avg_score,
-        strengths=[
-            "Demonstrates solid grasp of backend architecture and database scaling principles.",
-            "Communicates complex technical trade-offs with structured, STAR-method answers.",
-            "Maintains consistent delivery pace and professional presentation throughout."
-        ],
-        weaknesses=[
-            "Could provide more precise system metrics (QPS, p99 latency) when discussing production projects.",
-            "Slight reliance on filler phrases during initial formulation of open-ended scenarios."
-        ],
-        advice="Practice formulating answers by stating high-level architecture first, followed by concrete performance metrics and specific testing strategies."
     ).model_dump()
