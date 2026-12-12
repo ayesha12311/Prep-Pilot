@@ -3,6 +3,7 @@ export const VIEW_PATHS = {
   dashboard: '/dashboard',
   setup: '/setup',
   resume: '/resume',
+  interview: '/interview',
   aptitude: '/aptitude',
   aptitude_bank: '/aptitude',
   aptitude_quiz: '/aptitude/quiz',

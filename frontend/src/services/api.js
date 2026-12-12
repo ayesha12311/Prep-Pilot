@@ -40,7 +40,25 @@ async function practiceRequest(path, options = {}, fallbackMsg = 'Request failed
   return res.json();
 }
 
+async function readResponse(res, fallback) {
+  if (res.ok) return res.json();
+  const body = await res.json().catch(() => null);
+  const detail = body?.detail;
+  const message = body?.error || detail?.error || detail?.message || detail;
+  const error = new Error(typeof message === 'string' ? message : fallback);
+  error.status = res.status;
+  error.code = body?.code || detail?.code || error.message;
+  throw error;
+}
+
 export const api = {
+  async startAiInterview(sessionId, cameraOptIn) {
+    requireSession(sessionId);
+    const res = await fetch(`${API_BASE_URL}/interview/ai/start/${sessionId}`,
+      jsonPost({ camera_opt_in: cameraOptIn }));
+    return readResponse(res, 'Could not start the interview. Please try again.');
+  },
+
   async register(email, password, fullName) {
     const res = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
@@ -161,8 +179,7 @@ export const api = {
   async getProfile(sessionId) {
     requireSession(sessionId);
     const res = await fetch(`${API_BASE_URL}/profile/${sessionId}`, { headers: authHeaders() });
-    if (!res.ok) throw new Error((await res.json()).detail || 'Profile fetch failed');
-    return res.json();
+    return readResponse(res, 'Profile fetch failed');
   },
 
   // --- MEMBER 1: APTITUDE QUESTION BANK APIS ---

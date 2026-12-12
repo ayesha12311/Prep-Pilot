@@ -248,9 +248,12 @@ export default function AppLayout() {
 
               {/* Mock Interview */}
               <button
-                onClick={() => handleNav('dashboard')}
+                onClick={() => handleNav('interview')}
+                aria-current={view === 'interview' ? 'page' : undefined}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                  isDark
+                  view === 'interview'
+                    ? isDark ? 'bg-purple-500/15 text-purple-300' : 'bg-purple-50 text-purple-700'
+                    : isDark
                     ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
                     : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
