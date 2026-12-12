@@ -31,7 +31,7 @@ from app.schemas.interview import (
     APIErrorResponse,
 )
 
-from app.agents import evaluate_content, evaluate_communication, evaluate_speech
+from app.agents import evaluate_content, evaluate_communication, evaluate_speech, evaluate_visual
 from app.agents.contracts import QuestionItemSchema
 from app.agents.question_generator import generate_questions
 from app.services.stt_service import transcribe as transcribe_audio_file, STTError
@@ -39,7 +39,6 @@ from app.services.stt_service import transcribe as transcribe_audio_file, STTErr
 from app.agents.stubs import (
     decide_next,
     transcribe,
-    evaluate_visual,
     generate_report,
 )
 
@@ -649,7 +648,7 @@ async def submit_turn_answer(
     if landmarks and interview.camera_opt_in:
         try:
             landmark_dict = json.loads(landmarks)
-            landmark_dict["opted_in"] = True
+            landmark_dict.setdefault("opted_in", True)
         except Exception:
             landmark_dict = None
 
