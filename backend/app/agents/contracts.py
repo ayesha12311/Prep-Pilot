@@ -81,13 +81,13 @@ class TranscribeResultSchema(BaseModel):
 
 class ContentEvaluationSchema(BaseModel):
     """Person 1: evaluate_content return shape (0.0 - 10.0)"""
-    score: float = Field(..., ge=0.0, le=10.0)
+    score: Optional[float] = Field(..., ge=0.0, le=10.0)
     reasoning: str
 
 
 class CommunicationEvaluationSchema(BaseModel):
     """Person 1: evaluate_communication return shape (0.0 - 10.0)"""
-    score: float = Field(..., ge=0.0, le=10.0)
+    score: Optional[float] = Field(..., ge=0.0, le=10.0)
     notes: str
 
 

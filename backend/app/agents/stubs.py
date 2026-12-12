@@ -8,8 +8,6 @@ from app.agents.contracts import (
     QuestionItemSchema,
     DialogueDecisionSchema,
     TranscribeResultSchema,
-    ContentEvaluationSchema,
-    CommunicationEvaluationSchema,
     SpeechEvaluationSchema,
     VisualEvaluationSchema,
     ReportGenerationSchema,
@@ -174,50 +172,6 @@ def transcribe(audio_path: str) -> Dict[str, Any]:
         transcript="In my previous project, I designed the RESTful microservices and optimized the PostgreSQL database queries to handle high concurrency.",
         duration_sec=14.5,
         language="en"
-    ).model_dump()
-
-
-# ============================================================================
-# Person 1: Content Evaluator Stub
-# ============================================================================
-
-def evaluate_content(
-    question: str,
-    answer: str,
-    expected_points: List[str]
-) -> Dict[str, Any]:
-    """
-    Evaluates technical and factual correctness against expected_points (0.0 to 10.0).
-    """
-    if not answer or not answer.strip():
-        return ContentEvaluationSchema(
-            score=0.0,
-            reasoning="Candidate provided no answer."
-        ).model_dump()
-
-    return ContentEvaluationSchema(
-        score=8.5,
-        reasoning="Strong coverage of technical architecture concepts, database indexing, and API lifecycle."
-    ).model_dump()
-
-
-# ============================================================================
-# Person 1: Communication Evaluator Stub
-# ============================================================================
-
-def evaluate_communication(answer: str) -> Dict[str, Any]:
-    """
-    Evaluates structure, clarity, and articulation (0.0 to 10.0).
-    """
-    if not answer or not answer.strip():
-        return CommunicationEvaluationSchema(
-            score=0.0,
-            notes="No response detected."
-        ).model_dump()
-
-    return CommunicationEvaluationSchema(
-        score=8.0,
-        notes="Well-structured response following STAR approach with clear technical terminology."
     ).model_dump()
 
 
