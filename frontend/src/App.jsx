@@ -12,6 +12,7 @@ import ForgotPassword from './components/auth/ForgotPassword';
 import ResetPassword from './components/auth/ResetPassword';
 import OAuthCallback from './pages/OAuthCallback';
 import ProfileSetup from './components/profile/ProfileSetup';
+import InterviewSetup from './components/interview/InterviewSetup';
 import UnifiedDashboard from './components/dashboard/UnifiedDashboard';
 import ResumeStudioPage from './components/resume/ResumeStudioPage';
 import QuestionBank from './components/aptitude/QuestionBank';
@@ -153,6 +154,7 @@ export default function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/setup" element={<SetupPage />} />
               <Route path="/resume" element={<ResumePage />} />
+              <Route path="/interview" element={<InterviewSetup />} />
               <Route path="/aptitude" element={<AptitudeBankPage />} />
               <Route path="/aptitude/quiz" element={<AptitudeQuizPage />} />
               <Route path="/aptitude/report" element={<AptitudeReportPage />} />
