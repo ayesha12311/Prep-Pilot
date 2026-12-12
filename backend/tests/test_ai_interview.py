@@ -1,3 +1,4 @@
+from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
@@ -61,10 +62,41 @@ def test_answer_scores_survive_reporting(client, db_session, profile, content, c
     db_session.expire_all()
     answer = db_session.query(InterviewAnswer).filter_by(interview_id=interview_id).one()
     assert (answer.content_score, answer.comm_score) == expected
+    assert answer.speech_json is None
     assert client.post(f"{BASE}/{interview_id}/finish").status_code == 200
     report = client.get("/api/v1/interview/report/1").json()
     detail = next(q for q in report["per_question"] if q["question_id"] == question.id)
     assert (detail["content_score"], detail["comm_score"]) == expected
+
+
+@pytest.mark.parametrize("provided", ["Check logs", ""])
+def test_answer_audio_lifetime(client, db_session, profile, monkeypatch, provided):
+    interview_id = client.post(f"{BASE}/start/1").json()["interview_id"]
+    question = db_session.get(InterviewSession, interview_id).questions[0]
+    transcribe = Mock(return_value={"transcript": "Read logs"})
+    monkeypatch.setattr(interview_routes, "transcribe", transcribe)
+    monkeypatch.setattr(interview_routes, "evaluate_content", Mock(return_value={}))
+    monkeypatch.setattr(interview_routes, "evaluate_communication", Mock(return_value={}))
+    paths = []
+    metrics = {"score": 3.1, "wpm": 120, "filler_count": 0, "pitch_variation": 25}
+
+    def evaluate(path, transcript):
+        paths.append(Path(path))
+        assert paths[-1].read_bytes() == b"recording"
+        assert transcript == (provided or "Read logs")
+        return metrics
+
+    monkeypatch.setattr(interview_routes, "evaluate_speech", evaluate)
+    response = client.post(
+        f"{BASE}/{interview_id}/answer",
+        data={"question_id": question.id, "answer_text": provided},
+        files={"audio": ("answer.webm", b"recording", "audio/webm")},
+    )
+    assert response.status_code == 200
+    assert transcribe.call_count == (0 if provided else 1)
+    assert len(paths) == 1 and not paths[0].exists()
+    answer = db_session.query(InterviewAnswer).filter_by(interview_id=interview_id).one()
+    assert answer.speech_json == metrics
 
 
 def test_start_saves_interview_and_questions_together(client, db_session, profile, monkeypatch):

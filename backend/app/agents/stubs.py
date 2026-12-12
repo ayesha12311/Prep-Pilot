@@ -8,7 +8,6 @@ from app.agents.contracts import (
     QuestionItemSchema,
     DialogueDecisionSchema,
     TranscribeResultSchema,
-    SpeechEvaluationSchema,
     VisualEvaluationSchema,
     ReportGenerationSchema,
     DialogueActionEnum,
@@ -172,26 +171,6 @@ def transcribe(audio_path: str) -> Dict[str, Any]:
         transcript="In my previous project, I designed the RESTful microservices and optimized the PostgreSQL database queries to handle high concurrency.",
         duration_sec=14.5,
         language="en"
-    ).model_dump()
-
-
-# ============================================================================
-# Person 1: Speech Evaluator Stub
-# ============================================================================
-
-def evaluate_speech(audio_path: str, transcript: str) -> Dict[str, Any]:
-    """
-    Computes objective acoustic and prosodic measures (WPM, filler count, pitch variation).
-    Descriptive measures, not moral quality judgments.
-    """
-    word_count = len(transcript.split()) if transcript else 0
-    wpm = round((word_count / 15.0) * 60, 1) if word_count > 0 else 0.0
-
-    return SpeechEvaluationSchema(
-        score=7.8,
-        wpm=wpm if wpm > 0 else 135.0,
-        filler_count=2,
-        pitch_variation=24.5
     ).model_dump()
 
 

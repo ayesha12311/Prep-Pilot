@@ -16,11 +16,11 @@ from app.agents.contracts import (
 )
 from app.agents.content_evaluator import evaluate_content
 from app.agents.communication_evaluator import evaluate_communication
+from app.agents.speech_evaluator import evaluate_speech
 from app.agents.stubs import (
     generate_questions,
     decide_next,
     transcribe,
-    evaluate_speech,
     evaluate_visual,
     generate_report
 )
