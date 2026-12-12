@@ -30,13 +30,12 @@ from app.schemas.interview import (
     APIErrorResponse,
 )
 
+from app.agents import evaluate_content, evaluate_communication
 from app.agents.contracts import QuestionItemSchema
 from app.agents.question_generator import generate_questions
 from app.agents.stubs import (
     decide_next,
     transcribe,
-    evaluate_content,
-    evaluate_communication,
     evaluate_speech,
     evaluate_visual,
     generate_report,

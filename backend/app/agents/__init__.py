@@ -14,12 +14,12 @@ from app.agents.contracts import (
     VisualEvaluationSchema,
     ReportGenerationSchema
 )
+from app.agents.content_evaluator import evaluate_content
+from app.agents.communication_evaluator import evaluate_communication
 from app.agents.stubs import (
     generate_questions,
     decide_next,
     transcribe,
-    evaluate_content,
-    evaluate_communication,
     evaluate_speech,
     evaluate_visual,
     generate_report
