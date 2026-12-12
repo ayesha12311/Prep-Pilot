@@ -5,11 +5,11 @@ schema-valid outputs without changing callers when real implementations are merg
 """
 from typing import Optional, List, Dict, Any
 from app.agents.report_agent import generate_report as generate_report
+from app.agents.visual_evaluator import evaluate_visual as evaluate_visual
 from app.agents.contracts import (
     QuestionItemSchema,
     DialogueDecisionSchema,
     TranscribeResultSchema,
-    VisualEvaluationSchema,
     DialogueActionEnum,
     ProbeTypeEnum,
     QuestionTypeEnum
@@ -171,25 +171,4 @@ def transcribe(audio_path: str) -> Dict[str, Any]:
         transcript="In my previous project, I designed the RESTful microservices and optimized the PostgreSQL database queries to handle high concurrency.",
         duration_sec=14.5,
         language="en"
-    ).model_dump()
-
-
-# ============================================================================
-# Person 1: Visual Evaluator Stub
-# ============================================================================
-
-def evaluate_visual(landmarks: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
-    """
-    Behavioral measurements from MediaPipe landmark stream.
-    Returns None if camera was not opted in.
-    Never infers emotions or personality traits.
-    """
-    if not landmarks or not landmarks.get("opted_in", False):
-        return None
-
-    return VisualEvaluationSchema(
-        score=8.2,
-        eye_contact_pct=84.0,
-        posture_stability=91.5,
-        gesture_frequency=12.0
     ).model_dump()

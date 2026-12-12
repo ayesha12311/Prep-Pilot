@@ -17,12 +17,12 @@ from app.agents.contracts import (
 from app.agents.content_evaluator import evaluate_content
 from app.agents.communication_evaluator import evaluate_communication
 from app.agents.speech_evaluator import evaluate_speech
+from app.agents.visual_evaluator import evaluate_visual
 from app.agents.report_agent import generate_report
 from app.agents.stubs import (
     generate_questions,
     decide_next,
     transcribe,
-    evaluate_visual,
 )
 
 __all__ = [
