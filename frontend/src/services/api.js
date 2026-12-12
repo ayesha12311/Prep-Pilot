@@ -1,4 +1,6 @@
-const API_BASE_URL = import.meta.env?.VITE_API_BASE_URL || 'http://127.0.0.1:8000/api/v1';
+const API_BASE_URL =
+  import.meta.env?.VITE_API_BASE_URL ||
+  (import.meta.env?.DEV ? '/api/v1' : 'http://127.0.0.1:8000/api/v1');
 
 /** Bearer token header for every protected endpoint (not used by register/login/forgot/reset).
  *  For FormData uploads pass nothing extra: the browser sets Content-Type itself. */
@@ -26,21 +28,93 @@ function jsonPost(body) {
 /** Shared fetch wrapper for practice endpoints. Keeps HTTP status on the error
  *  (404 = unknown question, 503 = LLM unavailable) so the UI can react. */
 async function practiceRequest(path, options = {}, fallbackMsg = 'Request failed') {
-  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: authHeaders(options.headers) });
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: authHeaders(options.headers) });
+  } catch (networkErr) {
+    const error = new Error(
+      `Cannot connect to backend server (${API_BASE_URL}). Make sure FastAPI is running on port 8000.`
+    );
+    error.code = 'NETWORK_ERROR';
+    error.cause = networkErr;
+    throw error;
+  }
+
   if (!res.ok) {
     let detail = fallbackMsg;
+    let code;
     try {
       const err = await res.json();
-      if (err.detail) detail = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
+      if (err.error) detail = typeof err.error === 'string' ? err.error : JSON.stringify(err.error);
+      else if (err.detail) detail = typeof err.detail === 'string' ? err.detail : JSON.stringify(err.detail);
+      if (err.code) code = err.code;
     } catch {}
+
+    if (res.status === 401 && typeof window !== 'undefined') {
+      localStorage.removeItem('prep_pilot_token');
+      localStorage.removeItem('prep_pilot_user');
+      localStorage.removeItem('prep_pilot_session');
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+    }
+
     const error = new Error(detail);
     error.status = res.status;
+    if (code) error.code = code;
     throw error;
   }
   return res.json();
 }
 
 export const api = {
+  async getAIInterviewQuestions(sessionId, interviewId) {
+    requireSession(sessionId);
+    if (interviewId === null || interviewId === undefined) {
+      throw new Error('Interview ID is required.');
+    }
+    return practiceRequest(
+      `/interview/ai/${interviewId}/questions`,
+      { method: 'GET' },
+      'Could not load interview questions'
+    );
+  },
+  async startAIInterview(sessionId, cameraOptIn = false) {
+    requireSession(sessionId);
+    return practiceRequest(
+      `/interview/ai/start/${sessionId}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ camera_opt_in: cameraOptIn }),
+      },
+      'Could not start AI interview'
+    );
+  },
+
+  async transcribeInterviewAudio(sessionId, interviewId, audioBlob) {
+    requireSession(sessionId);
+    if (interviewId === null || interviewId === undefined) {
+      throw new Error('Interview ID is required.');
+    }
+    if (!(audioBlob instanceof Blob) || audioBlob.size === 0) {
+      throw new Error('A valid audio recording is required.');
+    }
+
+    const uploadBlob = audioBlob.type
+      ? audioBlob
+      : new Blob([audioBlob], { type: 'audio/webm' });
+
+    const formData = new FormData();
+    formData.append('audio', uploadBlob, 'answer.webm');
+
+    return practiceRequest(
+      `/interview/ai/${interviewId}/transcribe`,
+      { method: 'POST', body: formData },
+      'Could not transcribe audio'
+    );
+  },
+
   async register(email, password, fullName) {
     const res = await fetch(`${API_BASE_URL}/auth/register`, {
       method: 'POST',
@@ -320,3 +394,4 @@ export const api = {
     return practiceRequest('/aptitude/practice/weak', jsonPost(payload), 'Could not load weak-area practice');
   }
 };
+

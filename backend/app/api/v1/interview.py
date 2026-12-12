@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, UploadFile, File, Form, status
+﻿from fastapi import APIRouter, Depends, UploadFile, File, Form, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
@@ -28,6 +28,8 @@ from app.schemas.interview import (
     SlotBookingRequest,
     APIErrorResponse,
 )
+
+from app.services.stt_service import transcribe as transcribe_audio_file, STTError
 
 from app.agents.stubs import (
     generate_questions,
@@ -480,9 +482,7 @@ async def transcribe_audio(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    """
-    Transcribes incoming audio for an owned interview and immediately cleans up temp files.
-    """
+    """Transcribe WebM audio and remove the temporary file after processing."""
     interview = _get_owned_interview(interview_id, user, db)
     if not interview:
         return api_error(
@@ -491,21 +491,74 @@ async def transcribe_audio(
             code="INTERVIEW_NOT_FOUND",
         )
 
-    temp_dir = tempfile.gettempdir()
-    temp_path = os.path.join(temp_dir, f"prep_pilot_turn_{interview_id}_{int(datetime.utcnow().timestamp())}.webm")
+    content_type = (audio.content_type or "").lower().split(";")[0].strip()
+    filename = (audio.filename or "").lower().strip()
+    allowed_types = {"audio/webm", "video/webm"}
+    is_webm_filename = filename.endswith(".webm")
+    if content_type not in allowed_types and not (
+        is_webm_filename and content_type in {"", "application/octet-stream"}
+    ):
+        return api_error(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            message="Only WebM audio is supported.",
+            code="UNSUPPORTED_AUDIO_FORMAT",
+        )
+
+    max_size = 10 * 1024 * 1024
+    temp_path = None
+
     try:
-        content = await audio.read()
-        with open(temp_path, "wb") as f:
-            f.write(content)
-        result = transcribe(temp_path)
+        content = await audio.read(max_size + 1)
+        if not content:
+            return api_error(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                message="Audio file is empty.",
+                code="EMPTY_AUDIO",
+            )
+        if len(content) > max_size:
+            return api_error(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                message="Audio file exceeds the 10 MB limit.",
+                code="AUDIO_TOO_LARGE",
+            )
+
+        with tempfile.NamedTemporaryFile(
+            mode="wb", suffix=".webm", prefix="prep_pilot_", delete=False
+        ) as temp_file:
+            temp_file.write(content)
+            temp_path = temp_file.name
+
+        result = transcribe_audio_file(temp_path)
+        return TranscribeResponse(**result)
+
+    except STTError as exc:
+        error_status = (
+            status.HTTP_413_REQUEST_ENTITY_TOO_LARGE
+            if exc.code == "AUDIO_TOO_LARGE"
+            else status.HTTP_400_BAD_REQUEST
+            if exc.code == "EMPTY_AUDIO"
+            else status.HTTP_415_UNSUPPORTED_MEDIA_TYPE
+            if exc.code == "UNSUPPORTED_AUDIO_FORMAT"
+            else status.HTTP_422_UNPROCESSABLE_ENTITY
+        )
+        return api_error(
+            status_code=error_status,
+            message=exc.message,
+            code=exc.code,
+        )
+    except Exception:
+        return api_error(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            message="Audio transcription failed.",
+            code="TRANSCRIPTION_FAILED",
+        )
     finally:
-        if os.path.exists(temp_path):
+        if temp_path and os.path.exists(temp_path):
             try:
                 os.remove(temp_path)
-            except Exception:
+            except OSError:
                 pass
-
-    return TranscribeResponse(**result)
+        await audio.close()
 
 
 @router.post(
@@ -678,3 +731,4 @@ def get_open_slots(db: Session = Depends(get_db)):
         }
         for s in slots
     ]
+

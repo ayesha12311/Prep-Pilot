@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useOutletContext } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -17,6 +17,7 @@ import ResumeStudioPage from './components/resume/ResumeStudioPage';
 import QuestionBank from './components/aptitude/QuestionBank';
 import AptitudeQuiz from './components/aptitude/AptitudeQuiz';
 import AptitudeReport from './components/aptitude/AptitudeReport';
+import VoiceTestPage from './pages/interview/VoiceTestPage';
 
 function DashboardPage() {
   const { handleNav } = useOutletContext();
@@ -27,6 +28,7 @@ function DashboardPage() {
       onResetProfile={() => handleNav('setup')}
       onOpenAptitudeBank={() => handleNav('aptitude')}
       onOpenAptitudeQuiz={() => handleNav('aptitude_quiz')}
+      onOpenInterview={() => handleNav('voice_test')}
     />
   );
 }
@@ -156,6 +158,7 @@ export default function App() {
               <Route path="/aptitude" element={<AptitudeBankPage />} />
               <Route path="/aptitude/quiz" element={<AptitudeQuizPage />} />
               <Route path="/aptitude/report" element={<AptitudeReportPage />} />
+              <Route path="/voice-test" element={<VoiceTestPage />} />
 
               {/* Backward compatibility redirects */}
               <Route path="/aptitude-bank" element={<Navigate to="/aptitude" replace />} />
@@ -170,3 +173,4 @@ export default function App() {
     </ThemeProvider>
   );
 }
+
