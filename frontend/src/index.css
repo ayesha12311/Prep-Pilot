@@ -1,0 +1,131 @@
+/* Google Fonts: Plus Jakarta Sans (headings/UI) + Caveat (handwritten notes).
+   Must stay first in this file. The font-display / font-hand utilities are
+   defined in the Tailwind config in index.html. */
+@import url("https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+/* Prep-Pilot Design System — Theme Tokens & Base Styles */
+
+:root,
+.dark {
+
+  --bg-root: #080D19;
+  --bg-surface: #101827;
+  --bg-inner: #151F34;
+  --bg-elevated: #1C2942;
+  --border-subtle: #24314A;
+  --border-muted: rgba(255, 255, 255, 0.08);
+  --text-primary: #F5F7FF;
+  --text-secondary: #91A3C5;
+  --text-muted: #62759A;
+  --accent-blue: #2F6FE0;
+  --accent-purple: #7B3FF2;
+  --accent-indigo: #4F46E5;
+  --accent-cyan: #06B6D4;
+  --accent-indigo-subtle: rgba(47, 111, 224, 0.12);
+  --accent-cyan-subtle: rgba(6, 182, 212, 0.12);
+  --accent-purple-subtle: rgba(123, 63, 242, 0.12);
+  --shadow-card: 0 4px 20px -2px rgba(0, 0, 0, 0.45);
+  --shadow-elevated: 0 8px 30px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+.light {
+  --bg-root: #F7F9FD;
+  --bg-surface: #FFFFFF;
+  --bg-inner: #F1F4FA;
+  --bg-elevated: #E5EBF5;
+  --border-subtle: #E3E9F3;
+  --border-muted: rgba(0, 0, 0, 0.06);
+  --text-primary: #10204A;
+  --text-secondary: #62759A;
+  --text-muted: #8899B5;
+  --accent-blue: #2F6FE0;
+  --accent-purple: #7B3FF2;
+  --accent-indigo: #4F46E5;
+  --accent-cyan: #0891B2;
+  --accent-indigo-subtle: rgba(47, 111, 224, 0.08);
+  --accent-cyan-subtle: rgba(8, 145, 178, 0.08);
+  --accent-purple-subtle: rgba(123, 63, 242, 0.08);
+  --shadow-card: 0 4px 20px -2px rgba(16, 32, 74, 0.04);
+  --shadow-elevated: 0 8px 30px rgba(16, 32, 74, 0.08);
+  color-scheme: light;
+}
+
+/* Base resets and application styling */
+body {
+  background-color: var(--bg-root);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  margin: 0;
+  padding: 0;
+}
+
+/* Custom utility classes referencing tokens */
+.bg-theme-root {
+  background-color: var(--bg-root);
+}
+
+.bg-theme-surface {
+  background-color: var(--bg-surface);
+}
+
+.bg-theme-inner {
+  background-color: var(--bg-inner);
+}
+
+.bg-theme-elevated {
+  background-color: var(--bg-elevated);
+}
+
+.border-theme-subtle {
+  border-color: var(--border-subtle);
+}
+
+.text-theme-primary {
+  color: var(--text-primary);
+}
+
+.text-theme-secondary {
+  color: var(--text-secondary);
+}
+
+.text-theme-muted {
+  color: var(--text-muted);
+}
+
+/* Matte scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-subtle);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* Smooth transition for theme colors */
+html {
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Hide the scrollbar (page can still scroll with mouse wheel / touch).
+   Added to <html> only by pages that want it, e.g. Signup. */
+html.hide-scrollbar {
+  scrollbar-width: none;          /* Firefox */
+  -ms-overflow-style: none;       /* old Edge */
+}
+html.hide-scrollbar::-webkit-scrollbar {
+  display: none;                  /* Chrome, Edge, Safari */
+}
+
+

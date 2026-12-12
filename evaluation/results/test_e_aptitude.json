@@ -1,0 +1,183 @@
+{
+  "E1_jd_weighting": {
+    "test_name": "E.1_Aptitude_JD_Keyword_Weighting",
+    "evaluations": {
+      "Backend Engineer": {
+        "weights": {
+          "quant": 0.071,
+          "logical": 0.071,
+          "verbal": 0.071,
+          "technical": 0.786
+        },
+        "allocated_question_counts": {
+          "quant": 3,
+          "logical": 3,
+          "verbal": 3,
+          "technical": 11
+        },
+        "total_questions": 20,
+        "technical_share_pct": 78.6,
+        "quant_share_pct": 7.1,
+        "logical_share_pct": 7.1,
+        "verbal_share_pct": 7.1
+      },
+      "Frontend Developer": {
+        "weights": {
+          "quant": 0.071,
+          "logical": 0.071,
+          "verbal": 0.071,
+          "technical": 0.786
+        },
+        "allocated_question_counts": {
+          "quant": 3,
+          "logical": 3,
+          "verbal": 3,
+          "technical": 11
+        },
+        "total_questions": 20,
+        "technical_share_pct": 78.6,
+        "quant_share_pct": 7.1,
+        "logical_share_pct": 7.1,
+        "verbal_share_pct": 7.1
+      },
+      "Data Analyst": {
+        "weights": {
+          "quant": 0.533,
+          "logical": 0.133,
+          "verbal": 0.067,
+          "technical": 0.267
+        },
+        "allocated_question_counts": {
+          "quant": 8,
+          "logical": 4,
+          "verbal": 3,
+          "technical": 5
+        },
+        "total_questions": 20,
+        "technical_share_pct": 26.7,
+        "quant_share_pct": 53.3,
+        "logical_share_pct": 13.3,
+        "verbal_share_pct": 6.7
+      },
+      "Content Writer": {
+        "weights": {
+          "quant": 0.071,
+          "logical": 0.071,
+          "verbal": 0.786,
+          "technical": 0.071
+        },
+        "allocated_question_counts": {
+          "quant": 3,
+          "logical": 3,
+          "verbal": 11,
+          "technical": 3
+        },
+        "total_questions": 20,
+        "technical_share_pct": 7.1,
+        "quant_share_pct": 7.1,
+        "logical_share_pct": 7.1,
+        "verbal_share_pct": 78.6
+      }
+    }
+  },
+  "E2_question_bank_audit": {
+    "test_name": "E.2_Question_Bank_Inventory_Audit",
+    "total_questions": 32,
+    "category_distribution": {
+      "Quantitative": 5,
+      "Logical Reasoning": 4,
+      "Verbal Ability": 3,
+      "SQL": 3,
+      "OOP": 2,
+      "DBMS": 2,
+      "Programming": 2,
+      "Data Structures": 1,
+      "Algorithms": 2,
+      "System Design": 2,
+      "JavaScript": 2,
+      "React": 2,
+      "Computer Networks": 2
+    },
+    "difficulty_distribution": {
+      "Easy": 12,
+      "Medium": 13,
+      "Hard": 7
+    },
+    "top_role_tags": {
+      "Software Developer": 21,
+      "Full Stack Developer": 14,
+      "Backend Developer": 13,
+      "Data Analyst": 9,
+      "QA Engineer": 7,
+      "Frontend Developer": 5,
+      "SQL Developer": 5,
+      "Cloud & DevOps Engineer": 5,
+      "Data Scientist": 3,
+      "Python Developer": 3
+    }
+  },
+  "E3_E4_llm_generation": {
+    "test_name": "E.3_E.4_LLM_Generation_and_Verification",
+    "total_requested": 20,
+    "total_accepted": 14,
+    "overall_pass_rate_pct": 70.0,
+    "category_breakdown": {
+      "Quantitative": {
+        "requested": 5,
+        "accepted": 4,
+        "yield_pct": 80.0
+      },
+      "Logical Reasoning": {
+        "requested": 5,
+        "accepted": 0,
+        "yield_pct": 0.0
+      },
+      "Verbal Ability": {
+        "requested": 5,
+        "accepted": 5,
+        "yield_pct": 100.0
+      },
+      "Technical": {
+        "requested": 5,
+        "accepted": 5,
+        "yield_pct": 100.0
+      }
+    },
+    "human_labelling_sheet_exported": "c:\\Users\\VEDABYTE\\prep-pilot\\evaluation\\human_labelling\\aptitude_verification_sheet.csv",
+    "human_verification_status": "PENDING HUMAN LABELS"
+  },
+  "E5_scoring_correctness": {
+    "test_name": "E.5_Aptitude_Scoring_Boundary_Correctness",
+    "cases": {
+      "perfect_100_pct": {
+        "expected_score": 100.0,
+        "actual_score": 100.0,
+        "expected_correct": 20,
+        "actual_correct": 20,
+        "passed": true
+      },
+      "zero_0_pct": {
+        "expected_score": 0.0,
+        "actual_score": 0.0,
+        "expected_correct": 0,
+        "actual_correct": 0,
+        "passed": true
+      },
+      "half_50_pct": {
+        "expected_score": 50.0,
+        "actual_score": 50.0,
+        "expected_correct": 10,
+        "actual_correct": 10,
+        "passed": true
+      },
+      "empty_unattempted": {
+        "expected_score": 0.0,
+        "actual_score": 0.0,
+        "expected_unattempted": 20,
+        "actual_unattempted": 20,
+        "passed": true
+      }
+    },
+    "all_cases_passed": true
+  }
+}

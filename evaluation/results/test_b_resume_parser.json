@@ -1,0 +1,310 @@
+{
+  "summary": {
+    "total_documents_tested": 4,
+    "successful_parses": 3,
+    "expected_rejections": 1,
+    "field_yield_summary": {
+      "skills_yield_pct": 100.0,
+      "education_yield_pct": 100.0,
+      "experience_yield_pct": 100.0,
+      "projects_yield_pct": 66.7,
+      "certifications_yield_pct": 100.0,
+      "email_yield_pct": 100.0,
+      "phone_yield_pct": 100.0,
+      "links_yield_pct": 100.0
+    }
+  },
+  "document_results": [
+    {
+      "filename": "resume_single_col.pdf",
+      "layout_type": "Single-Column PDF",
+      "description": "Standard linear single-column layout with clean digital text",
+      "file_size_bytes": 2360,
+      "parse_success": true,
+      "error_message": null,
+      "detected_format": "pdf",
+      "extracted_text_char_count": 1799,
+      "field_yield": {
+        "skills_extracted": true,
+        "education_extracted": true,
+        "experience_extracted": true,
+        "projects_extracted": true,
+        "certifications_extracted": true,
+        "email_extracted": true,
+        "phone_extracted": true,
+        "links_extracted": true
+      },
+      "extracted_details": {
+        "detected_sections": [
+          "header",
+          "summary",
+          "skills",
+          "experience",
+          "projects",
+          "education",
+          "certifications"
+        ],
+        "section_count": 7,
+        "skills_count": 21,
+        "skills_sample": [
+          "AWS",
+          "C",
+          "CI/CD",
+          "Distributed Systems",
+          "Django",
+          "Docker",
+          "FastAPI",
+          "Git"
+        ],
+        "education_count": 1,
+        "education_entries": [
+          {
+            "year": "20",
+            "degree": "BTECH",
+            "institution": "National Institute Of Technology",
+            "raw_line": "B.Tech in Computer Science and Engineering | National Institute of Technology | 2019 - 2023 CGPA: 8.6 / 10.0"
+          }
+        ],
+        "experience_count": 2,
+        "experience_entries": [
+          {
+            "role": "Software Engineer | AlphaCloud Tech | 2024 - Present",
+            "duration": "2024 - Present",
+            "description": "- Designed and built microservices using FastAPI and PostgreSQL handling 50,000 daily requests. - Integrated Redis caching layer reducing database latency by 45%. - Implemented CI/CD pipelines using GitHub Actions and containerized services using Docker."
+          },
+          {
+            "role": "Junior Backend Developer | ByteWave Solutions | 2023 - 2024",
+            "duration": "2023 - 2024",
+            "description": "- Built REST APIs in Django for order processing and inventory management. - Optimized slow SQL queries and created database indexes, improving query performance by 30%."
+          }
+        ],
+        "projects_count": 2,
+        "projects_entries": [
+          {
+            "title": "Distributed Task Queue | Technologies: Python, Redis, Docker",
+            "description": "Built an asynchronous task distribution system processing batch analytics jobs. Implemented retry policies and dead-letter queues ensuring 99.9% task delivery."
+          },
+          {
+            "title": "Real-Time Chat Microservice | Technologies: FastAPI, PostgreSQL, WebSockets",
+            "description": "Developed a high-concurrency chat service supporting multi-room messaging with persistent message history."
+          }
+        ],
+        "certifications_count": 2,
+        "certifications_entries": [
+          "AWS Certified Cloud Practitioner",
+          "Professional Python Developer Certification"
+        ],
+        "contact_info": {
+          "email": "arjun.sharma.dev@example.com",
+          "phone": "+91-9876543210",
+          "links": [
+            "https://linkedin.com/in/arjun-sharma-backend",
+            "https://github.com/arjunsharma-dev"
+          ]
+        }
+      }
+    },
+    {
+      "filename": "resume_two_col.pdf",
+      "layout_type": "Two-Column PDF",
+      "description": "Multi-column layout with sidebar skills/contact and main experience section",
+      "file_size_bytes": 2105,
+      "parse_success": true,
+      "error_message": null,
+      "detected_format": "pdf",
+      "extracted_text_char_count": 987,
+      "field_yield": {
+        "skills_extracted": true,
+        "education_extracted": true,
+        "experience_extracted": true,
+        "projects_extracted": true,
+        "certifications_extracted": true,
+        "email_extracted": true,
+        "phone_extracted": true,
+        "links_extracted": true
+      },
+      "extracted_details": {
+        "detected_sections": [
+          "header",
+          "skills",
+          "education",
+          "certifications",
+          "summary",
+          "experience",
+          "projects"
+        ],
+        "section_count": 7,
+        "skills_count": 14,
+        "skills_sample": [
+          "AWS",
+          "CI/CD",
+          "Django",
+          "Docker",
+          "FastAPI",
+          "Git",
+          "Linux",
+          "Microservices"
+        ],
+        "education_count": 1,
+        "education_entries": [
+          {
+            "year": "20",
+            "degree": "BTECH",
+            "institution": "Tech Computer Science Nit Trichy",
+            "raw_line": "B.Tech Computer Science NIT Trichy (2019-2023) CGPA: 8.6"
+          }
+        ],
+        "experience_count": 2,
+        "experience_entries": [
+          {
+            "role": "Software Engineer | AlphaCloud (2024 - Present)",
+            "duration": "2024 - Present",
+            "description": "- Integrated Redis cache reducing latency by 45%. - Implemented Docker containers and CI/CD pipelines.",
+            "company": "- Built FastAPI microservices serving 50k requests daily."
+          },
+          {
+            "role": "Junior Developer | ByteWave (2023 - 2024)",
+            "duration": "2023 - 2024",
+            "description": "- Optimized SQL database queries and indexes.",
+            "company": "- Developed Django REST APIs for order management."
+          }
+        ],
+        "projects_count": 2,
+        "projects_entries": [
+          {
+            "title": "Distributed Task Queue (Python, Redis, Docker)",
+            "description": "Asynchronous task processing queue with retry policies."
+          },
+          {
+            "title": "Chat Microservice (FastAPI, PostgreSQL)",
+            "description": "High concurrency WebSocket chat system with database storage."
+          }
+        ],
+        "certifications_count": 2,
+        "certifications_entries": [
+          "AWS Cloud Practitioner",
+          "Python Certified"
+        ],
+        "contact_info": {
+          "email": "arjun.sharma@example.com",
+          "phone": "+91-9876543210",
+          "links": [
+            "linkedin.com/in/arjun-dev"
+          ]
+        }
+      }
+    },
+    {
+      "filename": "resume_table_based.docx",
+      "layout_type": "Table-Based DOCX",
+      "description": "Word document with skills, experience, and projects organized in nested tables",
+      "file_size_bytes": 37431,
+      "parse_success": true,
+      "error_message": null,
+      "detected_format": "docx",
+      "extracted_text_char_count": 1030,
+      "field_yield": {
+        "skills_extracted": true,
+        "education_extracted": true,
+        "experience_extracted": true,
+        "projects_extracted": false,
+        "certifications_extracted": true,
+        "email_extracted": true,
+        "phone_extracted": true,
+        "links_extracted": true
+      },
+      "extracted_details": {
+        "detected_sections": [
+          "header",
+          "summary",
+          "skills",
+          "experience",
+          "education",
+          "certifications"
+        ],
+        "section_count": 6,
+        "skills_count": 16,
+        "skills_sample": [
+          "AWS",
+          "Django",
+          "Docker",
+          "FastAPI",
+          "Git",
+          "GitHub",
+          "Kubernetes",
+          "Linux"
+        ],
+        "education_count": 1,
+        "education_entries": [
+          {
+            "year": "20",
+            "degree": "BTECH",
+            "field": "Computer Science And Engineering",
+            "institution": "National Institute Of Technology,",
+            "raw_line": "B.Tech in Computer Science and Engineering, National Institute of Technology, 2023"
+          }
+        ],
+        "experience_count": 2,
+        "experience_entries": [
+          {
+            "role": "Software Engineer at AlphaCloud Tech (2024 - Present)",
+            "duration": "2024 - Present"
+          },
+          {
+            "role": "\u2022 Architected FastAPI microservices handling 50,000 requests per day.",
+            "company": "\u2022 Configured Redis caching to optimize database queries."
+          }
+        ],
+        "projects_count": 0,
+        "projects_entries": [],
+        "certifications_count": 2,
+        "certifications_entries": [
+          "AWS Certified Cloud Practitioner",
+          "Category"
+        ],
+        "contact_info": {
+          "email": "arjun.sharma.table@example.com",
+          "phone": "+91-9876543210",
+          "links": [
+            "https://linkedin.com/in/arjun-sharma-table",
+            "https://github.com/arjunsharma-table"
+          ]
+        }
+      }
+    },
+    {
+      "filename": "resume_scanned_image.pdf",
+      "layout_type": "Scanned Image PDF",
+      "description": "Image-only PDF without embedded OCR or digital text layer",
+      "file_size_bytes": 1053568,
+      "parse_success": false,
+      "error_message": "No text could be extracted from the PDF. The file may be image-only (scanned) or encrypted.",
+      "detected_format": null,
+      "extracted_text_char_count": 0,
+      "field_yield": {
+        "skills_extracted": false,
+        "education_extracted": false,
+        "experience_extracted": false,
+        "projects_extracted": false,
+        "certifications_extracted": false,
+        "email_extracted": false,
+        "phone_extracted": false,
+        "links_extracted": false
+      },
+      "extracted_details": {
+        "detected_sections": [],
+        "section_count": 0,
+        "skills_count": 0,
+        "education_count": 0,
+        "experience_count": 0,
+        "projects_count": 0,
+        "certifications_count": 0,
+        "contact_info": {
+          "email": null,
+          "phone": null,
+          "links": []
+        }
+      }
+    }
+  ]
+}

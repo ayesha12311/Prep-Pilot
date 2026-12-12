@@ -1,0 +1,30 @@
+{
+  "G1_session_isolation": {
+    "test_name": "G.1_Candidate_Session_Isolation",
+    "session_a_id": 9101,
+    "session_b_id": 9102,
+    "session_a_report_created": true,
+    "session_b_own_report_status": 404,
+    "no_cross_report_leakage": true,
+    "passed": true
+  },
+  "G2_deadline_enforcement": {
+    "test_name": "G.2_Server_Side_Deadline_Enforcement",
+    "test_session_id": 153,
+    "post_deadline_save_answer_status": 400,
+    "post_deadline_save_rejected": true,
+    "submit_endpoint_status": 200,
+    "status_marked_expired": true,
+    "passed": true
+  },
+  "G3_password_hashing": {
+    "test_name": "G.3_Password_Hashing_Verification",
+    "hash_prefix": "$2b$12$",
+    "is_bcrypt_hash": true,
+    "is_not_plaintext": true,
+    "verifies_correctly": true,
+    "rejects_wrong_password": true,
+    "passed": true
+  },
+  "all_security_tests_passed": true
+}

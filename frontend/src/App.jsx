@@ -1,56 +1,176 @@
-import React, { useState } from 'react';
+﻿import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useOutletContext } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
+import ProtectedRoute from './components/ProtectedRoute';
+import GuestRoute from './components/GuestRoute';
+import AppLayout from './components/layout/AppLayout';
+import LandingPage from './pages/LandingPage';
+import Login from './pages/Login';
+import Signup from './pages/Signup';
+import ForgotPassword from './components/auth/ForgotPassword';
+import ResetPassword from './components/auth/ResetPassword';
+import OAuthCallback from './pages/OAuthCallback';
 import ProfileSetup from './components/profile/ProfileSetup';
 import UnifiedDashboard from './components/dashboard/UnifiedDashboard';
+import ResumeStudioPage from './components/resume/ResumeStudioPage';
+import QuestionBank from './components/aptitude/QuestionBank';
+import AptitudeQuiz from './components/aptitude/AptitudeQuiz';
+import AptitudeReport from './components/aptitude/AptitudeReport';
+import VoiceTestPage from './pages/interview/VoiceTestPage';
 
-export default function App() {
-  const [view, setView] = useState('setup'); // 'setup' | 'dashboard'
-
+function DashboardPage() {
+  const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
   return (
-    <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col justify-between">
-      <header className="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-50">
-        <div className="max-w-7xl mx-auto px-4 py-4 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <span className="text-2xl">✈️</span>
-            <span className="text-xl font-black bg-clip-text text-transparent bg-gradient-to-r from-indigo-400 to-cyan-400">
-              Prep-Pilot
-            </span>
-            <span className="text-xs text-slate-500 border border-slate-700 px-2 py-0.5 rounded-full font-mono">
-              v1.0 Modular
-            </span>
-          </div>
+    <UnifiedDashboard
+      sessionId={sessionId}
+      onResetProfile={() => handleNav('setup')}
+      onOpenAptitudeBank={() => handleNav('aptitude')}
+      onOpenAptitudeQuiz={() => handleNav('aptitude_quiz')}
+      onOpenInterview={() => handleNav('voice_test')}
+    />
+  );
+}
 
-          <nav className="flex items-center space-x-4">
-            <button
-              onClick={() => setView('setup')}
-              className={`text-sm font-semibold px-3 py-1.5 rounded-lg transition ${
-                view === 'setup' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              1. Profile & JD Setup
-            </button>
-            <button
-              onClick={() => setView('dashboard')}
-              className={`text-sm font-semibold px-3 py-1.5 rounded-lg transition ${
-                view === 'dashboard' ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:text-white'
-              }`}
-            >
-              2. Dashboard & Reports
-            </button>
-          </nav>
-        </div>
-      </header>
+function SetupPage() {
+  const { handleNav } = useOutletContext();
+  return (
+    <ProfileSetup
+      onProfileComplete={() => handleNav('dashboard')}
+      onCancel={() => handleNav('dashboard')}
+    />
+  );
+}
 
-      <main className="flex-1">
-        {view === 'setup' ? (
-          <ProfileSetup onProfileComplete={() => setView('dashboard')} />
-        ) : (
-          <UnifiedDashboard sessionId={1} onResetProfile={() => setView('setup')} />
-        )}
-      </main>
+function ResumePage() {
+  const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
+  return (
+    <ResumeStudioPage
+      sessionId={sessionId}
+      onGoToSetup={() => handleNav('setup')}
+      onNavigate={handleNav}
+    />
+  );
+}
 
-      <footer className="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
-        Prep-Pilot Placement Preparation Platform — Member 5 Integration & QA Verified Build
-      </footer>
+function AptitudeBankPage() {
+  const { handleNav } = useOutletContext();
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <QuestionBank
+        onStartQuiz={() => handleNav('aptitude_quiz')}
+        onViewReport={() => handleNav('aptitude_report')}
+      />
     </div>
   );
 }
+
+function AptitudeQuizPage() {
+  const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <AptitudeQuiz
+        sessionId={sessionId}
+        onBackToBank={() => handleNav('aptitude')}
+        onQuizCompleted={() => handleNav('aptitude_report')}
+      />
+    </div>
+  );
+}
+
+function AptitudeReportPage() {
+  const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <AptitudeReport
+        sessionId={sessionId}
+        onBackToAptitude={() => handleNav('aptitude')}
+        onBackToQuiz={() => handleNav('aptitude_quiz')}
+        onBackToDashboard={() => handleNav('dashboard')}
+      />
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
+            {/* Public marketing landing */}
+            <Route path="/" element={<LandingPage />} />
+
+            {/* Public auth pages: redirect to /dashboard if candidate is already logged in */}
+            <Route
+              path="/login"
+              element={
+                <GuestRoute>
+                  <Login />
+                </GuestRoute>
+              }
+            />
+            <Route
+              path="/signup"
+              element={
+                <GuestRoute>
+                  <Signup />
+                </GuestRoute>
+              }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <GuestRoute>
+                  <ForgotPassword />
+                </GuestRoute>
+              }
+            />
+            <Route
+              path="/reset-password"
+              element={
+                <GuestRoute>
+                  <ResetPassword />
+                </GuestRoute>
+              }
+            />
+
+            {/* OAuth callback landing: exchanged one-time code for session token */}
+            <Route path="/auth/callback" element={<OAuthCallback />} />
+            <Route path="/oauth/callback" element={<OAuthCallback />} />
+
+
+            {/* Protected application views wrapped in AppLayout */}
+            <Route
+              element={
+                <ProtectedRoute>
+                  <AppLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/dashboard" element={<DashboardPage />} />
+              <Route path="/setup" element={<SetupPage />} />
+              <Route path="/resume" element={<ResumePage />} />
+              <Route path="/aptitude" element={<AptitudeBankPage />} />
+              <Route path="/aptitude/quiz" element={<AptitudeQuizPage />} />
+              <Route path="/aptitude/report" element={<AptitudeReportPage />} />
+              <Route path="/voice-test" element={<VoiceTestPage />} />
+
+              {/* Backward compatibility redirects */}
+              <Route path="/aptitude-bank" element={<Navigate to="/aptitude" replace />} />
+              <Route path="/aptitude-quiz" element={<Navigate to="/aptitude/quiz" replace />} />
+            </Route>
+
+            {/* Catch-all redirect to landing */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
+  );
+}
+

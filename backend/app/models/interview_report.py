@@ -17,4 +17,17 @@ class InterviewReport(Base):
     suggestions = Column(JSON, nullable=True)           # List[str]
     completed_at = Column(DateTime, default=datetime.utcnow)
 
+    # Module 3 fields
+    interview_id = Column(Integer, ForeignKey("interview_sessions.id", ondelete="CASCADE"), nullable=True, unique=True, index=True)
+    overall_score = Column(Float, nullable=True)
+    strengths = Column(JSON, nullable=True)             # List[str]
+    weaknesses = Column(JSON, nullable=True)            # List[str]
+    advice = Column(Text, nullable=True)
+    speech_score = Column(Float, nullable=True)
+    visual_score = Column(Float, nullable=True)
+    per_question = Column(JSON, nullable=True)          # List[dict]
+    status = Column(String, nullable=True, default="completed")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
     session = relationship("Session", back_populates="interview_reports")
+    interview_session = relationship("InterviewSession", back_populates="report")

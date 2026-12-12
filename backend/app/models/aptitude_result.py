@@ -12,6 +12,15 @@ class AptitudeResult(Base):
     strengths = Column(JSON, nullable=True)       # ["Logical Reasoning", "Data Structures"]
     weaknesses = Column(JSON, nullable=True)      # ["Verbal Ability"]
     total_score = Column(Float, nullable=False, default=0.0)
+    total_questions = Column(Integer, nullable=False, default=0)
+    attempted_questions = Column(Integer, nullable=False, default=0)
+    unattempted_questions = Column(Integer, nullable=False, default=0)
+    correct_answers = Column(Integer, nullable=False, default=0)
+    incorrect_answers = Column(Integer, nullable=False, default=0)
+    accuracy = Column(Float, nullable=False, default=0.0)
+    time_taken_seconds = Column(Integer, nullable=False, default=0)
+    category_scores = Column(JSON, nullable=True)
+    answers_summary = Column(JSON, nullable=True)
     completed_at = Column(DateTime, default=datetime.utcnow)
 
     session = relationship("Session", back_populates="aptitude_results")
