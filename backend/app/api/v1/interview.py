@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 import json
+import logging
 import os
 import tempfile
 
@@ -29,8 +30,9 @@ from app.schemas.interview import (
     APIErrorResponse,
 )
 
+from app.agents.contracts import QuestionItemSchema
+from app.agents.question_generator import generate_questions
 from app.agents.stubs import (
-    generate_questions,
     decide_next,
     transcribe,
     evaluate_content,
@@ -41,6 +43,7 @@ from app.agents.stubs import (
 )
 
 router = APIRouter(prefix="/interview", tags=["Interview Module"])
+logger = logging.getLogger(__name__)
 
 
 # ============================================================================
@@ -82,6 +85,7 @@ def _get_owned_interview(interview_id: int, user: User, db: Session) -> Optional
     responses={
         404: {"model": APIErrorResponse},
         400: {"model": APIErrorResponse},
+        503: {"model": APIErrorResponse},
     },
 )
 def start_ai_interview(
@@ -104,12 +108,28 @@ def start_ai_interview(
 
     camera_opt_in = request.camera_opt_in if request else False
 
+    profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == session_id).first()
+    if not profile:
+        return api_error(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            message="Complete the candidate profile before starting an AI interview.",
+            code="PROFILE_REQUIRED",
+        )
+    if not (profile.job_description or "").strip():
+        return api_error(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            message="Add a job description to the candidate profile before starting an AI interview.",
+            code="JOB_DESCRIPTION_REQUIRED",
+        )
+
     existing_active = (
         db.query(InterviewSession)
         .filter(
             InterviewSession.session_id == session_id,
+            InterviewSession.mode == "ai",
             InterviewSession.status == "in_progress",
         )
+        .order_by(InterviewSession.id.desc())
         .first()
     )
 
@@ -132,40 +152,45 @@ def start_ai_interview(
                 message="Resuming active interview session.",
             )
 
-    interview = InterviewSession(
-        session_id=session_id,
-        mode="ai",
-        camera_opt_in=camera_opt_in,
-        status="in_progress",
-        started_at=datetime.utcnow(),
+    resume_json = (
+        {"resume_text": profile.resume_text}
+        if profile.resume_text and profile.resume_text.strip()
+        else None
     )
-    db.add(interview)
-    db.commit()
-    db.refresh(interview)
-
-    profile = db.query(CandidateProfile).filter(CandidateProfile.session_id == session_id).first()
-    resume_json = {"resume_text": profile.resume_text} if (profile and profile.resume_text) else None
-    job_description = profile.job_description if profile else "Software Engineer"
-    role = profile.target_role if profile else "Software Engineer"
-
-    generated = generate_questions(
-        resume_json=resume_json,
-        job_description=job_description,
-        role=role,
-    )
-
-    for q in generated:
-        question_record = InterviewQuestion(
-            interview_id=interview.id,
-            question_text=q["question_text"],
-            based_on=q.get("based_on", "job_description"),
-            type=q.get("type", "technical"),
-            intent=q.get("intent", ""),
-            expected_points=q.get("expected_points", []),
-            order_index=q.get("order_index", 0),
+    try:
+        generated = generate_questions(
+            resume_json=resume_json,
+            job_description=profile.job_description,
+            role=profile.target_role,
         )
-        db.add(question_record)
+        if not generated:
+            raise ValueError("Question generator returned no questions")
+        questions = [
+            InterviewQuestion(
+                **QuestionItemSchema.model_validate({"order_index": index, **question}).model_dump(mode="json")
+            )
+            for index, question in enumerate(generated)
+        ]
+    except Exception:
+        logger.exception("Question generation failed for candidate session %s", session_id)
+        return api_error(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            message="Interview questions could not be generated. Please try again.",
+            code="QUESTION_GENERATION_FAILED",
+        )
 
+    interview = existing_active
+    if interview is None:
+        interview = InterviewSession(
+            session_id=session_id,
+            mode="ai",
+            status="in_progress",
+            started_at=datetime.utcnow(),
+        )
+        db.add(interview)
+
+    interview.camera_opt_in = camera_opt_in
+    interview.questions.extend(questions)
     db.commit()
 
     return InterviewStartResponse(
@@ -174,7 +199,7 @@ def start_ai_interview(
         mode="ai",
         camera_opt_in=interview.camera_opt_in,
         status=interview.status,
-        questions_count=len(generated),
+        questions_count=len(questions),
         message="Interview session started and questions generated successfully.",
     )
 
@@ -198,7 +223,7 @@ def get_interview_questions(
     Validates interview ownership and returns questions in agreed schema and order.
     """
     interview = _get_owned_interview(interview_id, user, db)
-    if not interview:
+    if not interview or interview.mode != "ai":
         return api_error(
             status_code=status.HTTP_404_NOT_FOUND,
             message=f"Interview with ID {interview_id} not found.",
@@ -208,7 +233,7 @@ def get_interview_questions(
     questions = (
         db.query(InterviewQuestion)
         .filter(InterviewQuestion.interview_id == interview_id)
-        .order_by(InterviewQuestion.order_index.asc())
+        .order_by(InterviewQuestion.order_index.asc(), InterviewQuestion.id.asc())
         .all()
     )
 

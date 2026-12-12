@@ -192,8 +192,9 @@ def _cool(model: str, seconds: int) -> None:
 # ---------------------------------------------------------------------------
 # Provider adapters: each returns the raw text of the model's reply
 # ---------------------------------------------------------------------------
-def _call_gemini(model: str, prompt: str, system: Optional[str], temperature: float, json_mode: bool) -> str:
-    url = f"{_base_url()}/models/{model}:generateContent"
+def _call_gemini(model: str, prompt: str, system: Optional[str], temperature: float, json_mode: bool,
+                       *, base_url: str, api_key: str, timeout: float) -> str:
+    url = f"{base_url}/models/{model}:generateContent"
     gen_config: dict[str, Any] = {"temperature": temperature}
     if json_mode:
         gen_config["responseMimeType"] = "application/json"
@@ -203,9 +204,9 @@ def _call_gemini(model: str, prompt: str, system: Optional[str], temperature: fl
     }
     if system:
         payload["systemInstruction"] = {"parts": [{"text": system}]}
-    headers = {"Content-Type": "application/json", "x-goog-api-key": settings.LLM_API_KEY}
+    headers = {"Content-Type": "application/json", "x-goog-api-key": api_key}
 
-    resp = httpx.post(url, json=payload, headers=headers, timeout=settings.LLM_TIMEOUT_SECONDS)
+    resp = httpx.post(url, json=payload, headers=headers, timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
     try:
@@ -215,9 +216,10 @@ def _call_gemini(model: str, prompt: str, system: Optional[str], temperature: fl
         raise LLMError(f"Unexpected Gemini response shape: {str(data)[:300]}")
 
 
-def _call_openai_compatible(model: str, prompt: str, system: Optional[str], temperature: float, json_mode: bool) -> str:
+def _call_openai_compatible(model: str, prompt: str, system: Optional[str], temperature: float, json_mode: bool,
+                       *, base_url: str, api_key: str, timeout: float) -> str:
     """Groq, OpenRouter and Ollama all speak the OpenAI chat-completions format."""
-    url = f"{_base_url()}/chat/completions"
+    url = f"{base_url}/chat/completions"
     messages = []
     if system:
         messages.append({"role": "system", "content": system})
@@ -226,10 +228,10 @@ def _call_openai_compatible(model: str, prompt: str, system: Optional[str], temp
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
     headers = {"Content-Type": "application/json"}
-    if settings.LLM_API_KEY.strip():
-        headers["Authorization"] = f"Bearer {settings.LLM_API_KEY}"
+    if api_key.strip():
+        headers["Authorization"] = f"Bearer {api_key}"
 
-    resp = httpx.post(url, json=payload, headers=headers, timeout=settings.LLM_TIMEOUT_SECONDS)
+    resp = httpx.post(url, json=payload, headers=headers, timeout=timeout)
     resp.raise_for_status()
     data = resp.json()
     try:
@@ -267,7 +269,11 @@ def generate_text(
     for model in chain:
         for attempt in range(1, attempts + 1):
             try:
-                text = call(model, prompt, system, temperature, json_mode)
+                text = call(
+                    model, prompt, system, temperature, json_mode,
+                    base_url=_base_url(), api_key=settings.LLM_API_KEY,
+                    timeout=settings.LLM_TIMEOUT_SECONDS,
+                )
                 _cooldown.pop(model, None)
                 if model != chain[0]:
                     logger.info("LLM answered using model '%s'", model)
@@ -326,8 +332,35 @@ def generate_json(
     system: Optional[str] = None,
     temperature: float = 0.4,
     parse_retries: int = 1,
+    *,
+    provider: str | None = None,
+    model: str | None = None,
+    api_key: str | None = None,
+    timeout: float | None = None,
 ) -> Any:
     """Ask the LLM for JSON and return the parsed object (dict or list)."""
+    # Explicit calls are single-shot and never use discovery or shared cooldowns.
+    if any(value is not None for value in (provider, model, api_key, timeout)):
+        target = provider if provider is not None else _provider()
+        if target not in _PROVIDER_DEFAULTS:
+            raise LLMError("Unsupported provider")
+        defaults = _PROVIDER_DEFAULTS[target]
+        if api_key is None:
+            api_key = settings.LLM_API_KEY if provider is None else ""
+        if target != "ollama" and not api_key.strip():
+            raise LLMError(f"Missing API key for {target}")
+        call = _call_gemini if target == "gemini" else _call_openai_compatible
+        try:
+            raw = call(
+                model or defaults["model"], prompt, system, temperature, True,
+                base_url=defaults["base_url"] if provider is not None else _base_url(),
+                api_key=api_key,
+                timeout=settings.LLM_TIMEOUT_SECONDS if timeout is None else timeout,
+            )
+            return _extract_json(raw)
+        except (httpx.HTTPError, ValueError, AttributeError, TypeError) as exc:
+            raise LLMError(f"{target} request or response failed") from exc
+
     last_err: Optional[Exception] = None
     for _ in range(parse_retries + 1):
         raw = generate_text(prompt, system=system, temperature=temperature, json_mode=True)

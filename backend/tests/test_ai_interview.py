@@ -1,0 +1,173 @@
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import event
+
+from app.api.v1 import interview as interview_routes
+from app.models.interview import InterviewQuestion, InterviewSession
+from app.models.profile import CandidateProfile
+
+
+BASE = "/api/v1/interview/ai"
+
+
+@pytest.fixture
+def profile(client, db_session):
+    owner = client.use_session(1)
+    profile = CandidateProfile(
+        session_id=1,
+        user_id=owner.id,
+        target_role="Data Engineer",
+        job_description="Build and maintain data pipelines.",
+        resume_text="Built a streaming pipeline.",
+    )
+    db_session.add(profile)
+    db_session.commit()
+    return profile
+
+
+def test_start_saves_interview_and_questions_together(client, db_session, profile, monkeypatch):
+    generate = interview_routes.generate_questions
+    generation_calls = []
+    commits = []
+
+    def generate_before_saving(**kwargs):
+        generation_calls.append((db_session.query(InterviewSession).count(), kwargs))
+        return generate(**kwargs)
+
+    monkeypatch.setattr(interview_routes, "generate_questions", generate_before_saving)
+    event.listen(db_session, "after_commit", lambda session: commits.append(True))
+    response = client.post(f"{BASE}/start/1", json={"camera_opt_in": True})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["session_id"] == 1
+    assert body["mode"] == "ai"
+    assert body["status"] == "in_progress"
+    assert body["camera_opt_in"] is True
+    interview = db_session.get(InterviewSession, body["interview_id"])
+    assert 6 <= body["questions_count"] == len(interview.questions) <= 10
+    assert generation_calls == [(0, {
+        "resume_json": {"resume_text": profile.resume_text},
+        "job_description": profile.job_description,
+        "role": profile.target_role,
+    })]
+    assert len(commits) == 1
+
+
+def test_repeated_start_reuses_questions(client, db_session, profile, monkeypatch):
+    first = client.post(f"{BASE}/start/1").json()
+    url = f"{BASE}/{first['interview_id']}/questions"
+    original_questions = client.get(url).json()
+
+    def unexpected_generation(**kwargs):
+        pytest.fail("Questions were regenerated for an active interview")
+
+    monkeypatch.setattr(interview_routes, "generate_questions", unexpected_generation)
+    response = client.post(f"{BASE}/start/1", json={"camera_opt_in": True})
+    assert response.status_code == 200
+    assert response.json()["interview_id"] == first["interview_id"]
+    assert response.json()["questions_count"] == len(original_questions)
+    assert response.json()["camera_opt_in"] is True
+    assert db_session.query(InterviewSession).count() == 1
+    assert client.get(url).json() == original_questions
+
+
+def test_get_returns_questions_in_order(client, db_session):
+    interview = InterviewSession(session_id=1, mode="ai")
+    interview.questions = [
+        InterviewQuestion(question_text=f"Question {index}", order_index=index)
+        for index in (2, 0, 1)
+    ]
+    db_session.add(interview)
+    db_session.commit()
+
+    response = client.get(f"{BASE}/{interview.id}/questions")
+    assert response.status_code == 200
+    assert [(q["order_index"], q["question_text"]) for q in response.json()] == [
+        (0, "Question 0"), (1, "Question 1"), (2, "Question 2"),
+    ]
+
+
+@pytest.mark.parametrize(("method", "path"), [("POST", "/start/1"), ("GET", "/1/questions")])
+def test_requires_token(client, method, path):
+    del client.headers["Authorization"]
+    response = client.request(method, BASE + path)
+    assert response.status_code == 401
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+def test_another_users_session_and_interview_return_404(client, db_session):
+    client.use_session(2)
+    interview = InterviewSession(session_id=2, mode="ai")
+    db_session.add(interview)
+    db_session.commit()
+    client.use_session(1)
+
+    start = client.post(f"{BASE}/start/2")
+    questions = client.get(f"{BASE}/{interview.id}/questions")
+    assert start.status_code == questions.status_code == 404
+    assert start.json()["code"] == "SESSION_NOT_FOUND"
+    assert questions.json()["code"] == "INTERVIEW_NOT_FOUND"
+
+
+def test_start_requires_profile(client, db_session):
+    response = client.post(f"{BASE}/start/1")
+    assert response.status_code == 400
+    assert "profile" in response.json()["error"].lower()
+    assert db_session.query(InterviewSession).count() == 0
+
+
+@pytest.mark.parametrize("job_description", ["", " \t\n "])
+def test_start_requires_job_description(client, db_session, profile, job_description):
+    profile.job_description = job_description
+    db_session.commit()
+
+    response = client.post(f"{BASE}/start/1")
+    assert response.status_code == 400
+    assert "job description" in response.json()["error"].lower()
+    assert db_session.query(InterviewSession).count() == 0
+
+
+@pytest.mark.parametrize("raises", [True, False], ids=["exception", "empty-result"])
+def test_generation_failure_saves_nothing(client, db_session, profile, monkeypatch, raises):
+    def fail_generation(**kwargs):
+        if raises:
+            raise RuntimeError("Generator unavailable")
+        return []
+
+    monkeypatch.setattr(interview_routes, "generate_questions", fail_generation)
+    with TestClient(client.app, raise_server_exceptions=False, headers=client.headers) as error_client:
+        response = error_client.post(f"{BASE}/start/1")
+
+    assert (
+        response.status_code,
+        db_session.query(InterviewSession).count(),
+        db_session.query(InterviewQuestion).count(),
+    ) == (503, 0, 0)
+    assert response.json()["code"] == "QUESTION_GENERATION_FAILED"
+
+
+def test_start_recovers_active_interview_without_questions(client, db_session, profile):
+    interview = InterviewSession(session_id=1, mode="ai", status="in_progress")
+    db_session.add(interview)
+    db_session.commit()
+
+    response = client.post(f"{BASE}/start/1")
+    assert response.status_code == 200
+    assert response.json()["interview_id"] == interview.id
+    assert response.json()["questions_count"] == len(interview.questions) > 0
+    assert db_session.query(InterviewSession).count() == 1
+
+
+def test_ai_routes_ignore_human_interviews(client, db_session, profile):
+    human = InterviewSession(session_id=1, mode="human", status="in_progress")
+    human.questions = [InterviewQuestion(question_text="Human interview question")]
+    db_session.add(human)
+    db_session.commit()
+
+    start = client.post(f"{BASE}/start/1", json={"camera_opt_in": True})
+    questions = client.get(f"{BASE}/{human.id}/questions")
+    assert (start.status_code, start.json()["interview_id"] != human.id, questions.status_code) == (
+        200, True, 404,
+    )
+    assert human.camera_opt_in is False
