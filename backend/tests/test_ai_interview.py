@@ -1,3 +1,5 @@
+from unittest.mock import Mock
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import event
@@ -5,9 +7,27 @@ from sqlalchemy import event
 from app.api.v1 import interview as interview_routes
 from app.models.interview import InterviewQuestion, InterviewSession
 from app.models.profile import CandidateProfile
+from app.services import llm_service
 
 
 BASE = "/api/v1/interview/ai"
+
+
+@pytest.fixture(autouse=True)
+def mock_llm(monkeypatch):
+    monkeypatch.setattr(llm_service.settings, "LLM_PROVIDER", "gemini")
+    questions = [
+        {
+            "question_text": f"How would you debug pipeline failure {index}?",
+            "based_on": "Job description: data pipelines",
+            "type": "technical" if index % 2 == 0 else "behavioral",
+            "intent": "Assess troubleshooting skills",
+            "expected_points": ["Check pipeline logs"],
+            "order_index": index,
+        }
+        for index in range(6)
+    ]
+    monkeypatch.setattr(llm_service, "generate_json", Mock(return_value=questions))
 
 
 @pytest.fixture
