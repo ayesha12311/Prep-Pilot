@@ -252,31 +252,31 @@ export default function VoiceTestPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Face</span>
-                    <span className="font-mono font-semibold text-theme-primary">
+                    <span className="font-semibold text-theme-primary">
                       {landmarkMetrics.faceDetected ? 'Detected' : 'None'}
                     </span>
                   </div>
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Points</span>
-                    <span className="font-mono font-semibold text-theme-primary">
+                    <span className="font-semibold text-theme-primary">
                       {landmarkMetrics.landmarkCount}
                     </span>
                   </div>
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Eye contact</span>
-                    <span className="font-mono font-semibold text-theme-primary">
+                    <span className="font-semibold text-theme-primary">
                       {landmarkMetrics.eyeContactPct}%
                     </span>
                   </div>
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Stability</span>
-                    <span className="font-mono font-semibold text-theme-primary">
+                    <span className="font-semibold text-theme-primary">
                       {landmarkMetrics.headStability}%
                     </span>
                   </div>
                 </div>
               )}
-              <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-xs text-theme-secondary font-mono">
+              <pre className="max-h-40 overflow-auto whitespace-pre-wrap text-xs text-theme-secondary ">
                 {landmarkData.length
                   ? JSON.stringify(landmarkData.slice(0, 5), null, 2)
                   : 'No landmark numbers available yet.'}
@@ -289,7 +289,7 @@ export default function VoiceTestPage() {
       <section className="space-y-3 rounded-xl border border-theme-subtle bg-theme-surface p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold text-theme-primary">2. Start interview</h2>
-          <span className="text-xs font-mono text-theme-muted">
+          <span className="text-xs text-theme-muted">
             session_id: {sessionId ?? 'none'} {interviewId ? `• interview_id: ${interviewId}` : ''}
           </span>
         </div>
@@ -389,12 +389,12 @@ export default function VoiceTestPage() {
         <p className="text-xs text-theme-secondary">
           Microphone status: <strong className="text-theme-primary">{recorder.status}</strong>
           {recorder.durationMs > 0 && (
-            <span className="ml-2 font-mono text-theme-muted">
+            <span className="ml-2 text-theme-muted">
               ({(recorder.durationMs / 1000).toFixed(1)}s)
             </span>
           )}
           {recorder.audioBlob && (
-            <span className="ml-2 font-mono text-theme-muted">
+            <span className="ml-2 text-theme-muted">
               • {(recorder.audioBlob.size / 1024).toFixed(1)} KB
             </span>
           )}
@@ -404,7 +404,7 @@ export default function VoiceTestPage() {
           <div className="space-y-1 max-w-md">
             <div className="flex justify-between text-[11px] text-theme-muted">
               <span>Live microphone level</span>
-              <span className="font-mono">{Math.min(100, Math.round(recorder.audioLevel * 300))}%</span>
+              <span>{Math.min(100, Math.round(recorder.audioLevel * 300))}%</span>
             </div>
             <div
               role="progressbar"
@@ -437,7 +437,7 @@ export default function VoiceTestPage() {
             <div className="flex items-center justify-between text-xs text-theme-muted">
               <span className="font-semibold text-theme-primary">Transcript</span>
               {transcriptionMeta && (
-                <span className="font-mono">
+                <span>
                   {transcriptionMeta.durationSec}s • {transcriptionMeta.language}
                 </span>
               )}

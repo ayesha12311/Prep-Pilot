@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { api } from '../../services/api';
 import { useTheme } from '../../context/ThemeContext';
 import {
@@ -13,7 +13,6 @@ import {
   X,
   Plus,
   Sparkles,
-  ArrowLeft,
   UploadCloud
 } from 'lucide-react';
 
@@ -33,7 +32,7 @@ const TARGET_ROLE_OPTIONS = [
   'Product Analyst'
 ];
 
-const DEFAULT_PROFILE = {
+const SAMPLE_PROFILE = {
   fullName: 'Alex Morgan',
   email: 'alex.morgan@university.edu',
   phone: '+1 (555) 234-5678',
@@ -52,19 +51,82 @@ const DEFAULT_PROFILE = {
   resumeFileName: 'Alex_Morgan_Resume_2026.pdf'
 };
 
-export default function ProfileSetup({ onProfileComplete, onCancel }) {
-  const { isDark } = useTheme();
+const EMPTY_PROFILE = Object.fromEntries(
+  Object.keys(SAMPLE_PROFILE).map(field => [field, field === 'skills' ? [] : ''])
+);
 
-  // Load saved profile or fallback to defaults
-  const [profile, setProfile] = useState(() => {
-    try {
-      const saved = localStorage.getItem('preppilot_candidate_profile');
-      if (saved) return JSON.parse(saved);
-    } catch (e) {
-      console.warn('Could not parse saved candidate profile:', e);
+const PROFILE_KEY = 'preppilot_candidate_profile';
+
+function readLocalProfile(storageKey, user) {
+  const account = { ...EMPTY_PROFILE, fullName: user.full_name || '', email: user.email || '' };
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved) return { ...account, ...saved };
+
+    // The old key was shared by all logins. Only accept a matching, non-template profile.
+    const legacy = JSON.parse(localStorage.getItem(PROFILE_KEY));
+    if (account.email && legacy?.email?.toLowerCase() === account.email.toLowerCase()
+        && legacy.email.toLowerCase() !== SAMPLE_PROFILE.email) {
+      const hasSample = legacy.fullName === SAMPLE_PROFILE.fullName
+        || legacy.jobDescription === SAMPLE_PROFILE.jobDescription;
+      for (const field of Object.keys(account)) {
+        const value = legacy[field];
+        if (hasSample && JSON.stringify(value) === JSON.stringify(SAMPLE_PROFILE[field])) continue;
+        if (field === 'skills' ? Array.isArray(value) : typeof value === 'string') {
+          account[field] = value;
+        }
+      }
     }
-    return DEFAULT_PROFILE;
-  });
+  } catch (error) {
+    console.warn('Could not read saved profile', error);
+  }
+  return account;
+}
+
+export default function ProfileSetup({ user, sessionId, onProfileComplete }) {
+  const storageKey = PROFILE_KEY + ':' + user.id;
+  const [initial, setInitial] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const local = readLocalProfile(storageKey, user);
+    async function load() {
+      try {
+        const remote = await api.getProfile(sessionId);
+        if (!active) return;
+        const template = remote.job_description === SAMPLE_PROFILE.jobDescription;
+        setInitial({
+          ...local,
+          targetRole: template && remote.target_role === SAMPLE_PROFILE.targetRole
+            ? local.targetRole : remote.target_role,
+          jobDescription: template ? local.jobDescription : remote.job_description,
+          resumeFileName: remote.resume_filename || '',
+          resumeText: remote.resume_text || ''
+        });
+      } catch (error) {
+        if (!active) return;
+        setLoadError(error.status !== 404);
+        setInitial(local);
+      }
+    }
+    load();
+    return () => { active = false; };
+  }, [sessionId, storageKey, user]);
+
+  if (!initial) return <p role="status" className="p-4">Loading profile...</p>;
+  return (
+    <>
+      {loadError && <p role="alert" className="p-4">Could not load the server profile. Showing locally available details.</p>}
+      <ProfileForm initial={initial} storageKey={storageKey} onProfileComplete={onProfileComplete} />
+    </>
+  );
+}
+
+function ProfileForm({ initial, storageKey, onProfileComplete }) {
+  const { isDark } = useTheme();
+  const [savedProfile, setSavedProfile] = useState(initial);
+  const [profile, setProfile] = useState(initial);
 
   const [newSkillInput, setNewSkillInput] = useState('');
   const [file, setFile] = useState(null);
@@ -111,14 +173,23 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
     const uploadedFile = e.target.files?.[0];
     if (uploadedFile) {
       setFile(uploadedFile);
+      e.target.value = '';
       setProfile(prev => ({ ...prev, resumeFileName: uploadedFile.name }));
     }
   };
 
-  // Quick template loader
-  const handleLoadSampleData = () => {
-    setProfile(DEFAULT_PROFILE);
+  const resetDraft = (values) => {
+    setProfile(values);
+    setNewSkillInput('');
+    setFile(null);
     setErrors({});
+    setStatusMessage(null);
+  };
+
+  const handleCancel = () => resetDraft(savedProfile);
+
+  const handleLoadSampleData = () => {
+    resetDraft(SAMPLE_PROFILE);
     setStatusMessage({ type: 'success', text: 'Sample profile loaded! You can modify fields and click Save Profile.' });
   };
 
@@ -179,9 +250,6 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
       setLoading(true);
       setStatusMessage(null);
 
-      // Save to local storage for instant frontend synchronization across dashboard
-      localStorage.setItem('preppilot_candidate_profile', JSON.stringify(profile));
-
       // Build FormData for backend profile setup endpoint
       const formData = new FormData();
       formData.append('target_role', profile.targetRole);
@@ -191,12 +259,10 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
         formData.append('file', file);
       }
 
-      // Call backend API if running
-      try {
-        await api.setupProfile(formData);
-      } catch (apiErr) {
-        console.warn('Backend API notification (offline or simulated):', apiErr.message);
-      }
+      const result = await api.setupProfile(formData);
+      const saved = { ...profile, resumeFileName: result.resume_filename || '', resumeText: '' };
+      setSavedProfile(saved);
+      localStorage.setItem(storageKey, JSON.stringify(saved));
 
       setStatusMessage({
         type: 'success',
@@ -213,66 +279,46 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
         type: 'error',
         text: err.message || 'Failed to save candidate profile.'
       });
-    } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 space-y-8 animate-fadeIn">
-      {/* Top Header & Breadcrumbs */}
-      <div className={`flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b ${
-        isDark ? 'border-slate-800/80' : 'border-slate-200'
-      }`}>
+    <div className="max-w-6xl mx-auto px-4 pt-4 pb-6 space-y-4 animate-fadeIn">
+      {/* Page Header */}
+      <header className="relative flex flex-col gap-5 overflow-hidden rounded-2xl border border-indigo-100 bg-gradient-to-r from-cyan-50 via-indigo-50 to-purple-50 p-4 shadow-sm dark:border-indigo-500/20 dark:from-cyan-950/40 dark:via-indigo-950/50 dark:to-purple-950/40 sm:p-6 xl:flex-row xl:items-center xl:justify-between">
+        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600" />
         <div>
-          <div className="flex items-center gap-2 mb-2">
-            <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${
-              isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
-            }`}>
-              <Sparkles className="w-3 h-3" />
-              Member 2 • Candidate Profile
+          <h1 className="flex items-center gap-3 text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-cyan-500 via-indigo-600 to-purple-600 text-white shadow-sm">
+              <User aria-hidden="true" className="h-5 w-5" />
             </span>
-            <span className={`text-xs font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-              Shared Evaluation Engine
-            </span>
-          </div>
-          <h1 className={`text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            Candidate Profile & Placement Target
+            <span className="min-w-0">Candidate Profile & Placement Target</span>
           </h1>
-          <p className={`text-sm mt-1 max-w-2xl ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+          <p className="mt-2 max-w-2xl text-sm text-slate-600 dark:text-slate-300 sm:ml-[52px]">
             Configure your candidate background, skills, target role, and job description. These shared inputs power ATS analysis, personalized aptitude questions, and the AI mock interview.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center">
           <button
             type="button"
             onClick={handleLoadSampleData}
-            className={`px-3.5 py-2 text-xs font-semibold rounded-xl transition duration-150 flex items-center gap-1.5 border ${
-              isDark
-                ? 'text-slate-300 bg-slate-800/80 hover:bg-slate-700/80 hover:text-white border-slate-700/80'
-                : 'text-slate-700 bg-white hover:bg-slate-50 hover:text-slate-900 border-slate-300 shadow-2xs'
-            }`}
+            className="flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-700 via-indigo-600 to-purple-700 px-3.5 py-2 font-semibold text-white shadow-sm transition hover:shadow-md"
           >
-            <Sparkles className="w-3.5 h-3.5 text-cyan-500" />
+            <Sparkles className="h-4 w-4" />
             Load Sample Profile
           </button>
-          {onCancel && (
-            <button
-              type="button"
-              onClick={onCancel}
-              className={`px-3.5 py-2 text-xs font-semibold rounded-xl transition flex items-center gap-1 border ${
-                isDark
-                  ? 'text-slate-400 hover:text-white border-slate-800 hover:border-slate-700'
-                  : 'text-slate-600 hover:text-slate-900 border-slate-200 hover:bg-slate-50'
-              }`}
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              Cancel
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={handleCancel}
+            disabled={loading}
+            className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 font-semibold text-slate-700 transition hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-800/70 dark:text-slate-100 dark:hover:bg-slate-700"
+          >
+            Cancel
+          </button>
         </div>
-      </div>
+      </header>
 
       {/* Alert Status Notification */}
       {statusMessage && (
@@ -302,16 +348,16 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
       )}
 
       {/* Main Form */}
-      <form onSubmit={handleSubmit} className="space-y-8">
+      <form onSubmit={handleSubmit} className="space-y-4">
         
         {/* SECTION 1: Personal Information */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-cyan-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="flex items-center gap-2 mb-4">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
             }`}>
@@ -327,9 +373,9 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Candidate Full Name <span className="text-rose-500">*</span>
@@ -338,8 +384,8 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 type="text"
                 value={profile.fullName}
                 onChange={(e) => handleChange('fullName', e.target.value)}
-                placeholder="e.g. Alex Morgan"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                placeholder="Full name"
+                className={`w-full rounded-xl px-4 py-2 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   errors.fullName ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
                 } ${
                   isDark
@@ -351,7 +397,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Email Address <span className="text-rose-500">*</span>
@@ -360,8 +406,8 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 type="email"
                 value={profile.email}
                 onChange={(e) => handleChange('email', e.target.value)}
-                placeholder="alex.morgan@university.edu"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                placeholder="Email address"
+                className={`w-full rounded-xl px-4 py-2 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   errors.email ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
                 } ${
                   isDark
@@ -373,7 +419,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Phone Number <span className="text-rose-500">*</span>
@@ -383,7 +429,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.phone}
                 onChange={(e) => handleChange('phone', e.target.value)}
                 placeholder="+1 (555) 000-0000"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   errors.phone ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
                 } ${
                   isDark
@@ -395,7 +441,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Current Location / Campus
@@ -405,7 +451,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.location}
                 onChange={(e) => handleChange('location', e.target.value)}
                 placeholder="e.g. San Francisco, CA"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   isDark
                     ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -417,12 +463,12 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
         {/* SECTION 2: Academic & Education */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-indigo-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="flex items-center gap-2 mb-4">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : 'bg-indigo-50 text-indigo-700 border-indigo-200'
             }`}>
@@ -438,9 +484,9 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Degree & Major <span className="text-rose-500">*</span>
@@ -450,7 +496,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.degree}
                 onChange={(e) => handleChange('degree', e.target.value)}
                 placeholder="e.g. B.Tech in Computer Science & Engineering"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   errors.degree ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
                 } ${
                   isDark
@@ -462,7 +508,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 University / College Name
@@ -472,7 +518,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.institution}
                 onChange={(e) => handleChange('institution', e.target.value)}
                 placeholder="e.g. State Institute of Technology"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   isDark
                     ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -481,7 +527,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Graduation Year
@@ -491,7 +537,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.gradYear}
                 onChange={(e) => handleChange('gradYear', e.target.value)}
                 placeholder="2026"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   isDark
                     ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -500,7 +546,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 CGPA / Academic Score
@@ -510,7 +556,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.gpa}
                 onChange={(e) => handleChange('gpa', e.target.value)}
                 placeholder="e.g. 8.9 / 10 or 3.8 / 4.0"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   isDark
                     ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -522,12 +568,12 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
         {/* SECTION 3: Target Role & Placement Preferences */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-purple-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="flex items-center gap-2 mb-4">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-purple-50 text-purple-700 border-purple-200'
             }`}>
@@ -543,9 +589,9 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Target Role <span className="text-rose-500">*</span>
@@ -553,7 +599,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
               <select
                 value={profile.targetRole}
                 onChange={(e) => handleChange('targetRole', e.target.value)}
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   errors.targetRole ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
                 } ${
                   isDark
@@ -561,6 +607,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                     : 'bg-slate-50 text-slate-900 focus:bg-white'
                 } border`}
               >
+                <option value="">Select a target role</option>
                 {TARGET_ROLE_OPTIONS.map(role => (
                   <option key={role} value={role} className={isDark ? 'bg-slate-900 text-slate-100' : 'bg-white text-slate-900'}>
                     {role}
@@ -571,7 +618,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Experience Bracket
@@ -581,7 +628,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.experienceLevel}
                 onChange={(e) => handleChange('experienceLevel', e.target.value)}
                 placeholder="e.g. Fresher (0-1 Years)"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   isDark
                     ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -590,7 +637,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Target Company Types
@@ -600,7 +647,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.companyPreference}
                 onChange={(e) => handleChange('companyPreference', e.target.value)}
                 placeholder="e.g. Tier-1 Tech, FinTech, Global Consulting"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   isDark
                     ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -609,7 +656,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Preferred Work Mode & Locations
@@ -619,7 +666,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.preferredLocation}
                 onChange={(e) => handleChange('preferredLocation', e.target.value)}
                 placeholder="e.g. Hybrid (Bengaluru, Hyderabad, Remote)"
-                className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   isDark
                     ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                     : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -631,12 +678,12 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
         {/* SECTION 4: Technical Skills Management */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="flex items-center gap-2 mb-4">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
             }`}>
@@ -655,7 +702,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
           <div className="space-y-4">
             {/* Interactive tag input */}
             <div className="flex gap-2">
-              <div className="relative flex-1">
+              <div className="relative min-w-0 flex-1">
                 <input
                   type="text"
                   value={newSkillInput}
@@ -667,7 +714,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                     }
                   }}
                   placeholder="Type a skill (e.g. Next.js, Redis, Docker) and press Enter or Add..."
-                  className={`w-full rounded-xl px-4 py-2.5 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                  className={`w-full rounded-xl px-4 py-2 text-sm transition border focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                     isDark
                       ? 'bg-[#0a0d14] border-slate-800 text-slate-100 placeholder-slate-600'
                       : 'bg-slate-50 border-slate-300 text-slate-900 placeholder-slate-400 focus:bg-white'
@@ -677,7 +724,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
               <button
                 type="button"
                 onClick={() => handleAddSkill()}
-                className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow"
+                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl transition flex items-center gap-1.5 shadow"
               >
                 <Plus className="w-4 h-4" />
                 Add Skill
@@ -749,12 +796,12 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
         {/* SECTION 5: Shared Resume & Target Job Description */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-4 sm:p-5 shadow-xl relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
           <div className="absolute top-0 left-0 w-1.5 h-full bg-cyan-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="flex items-center gap-2 mb-4">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
             }`}>
@@ -770,16 +817,16 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="space-y-6">
+          <div className="space-y-4">
             {/* Resume Upload Box */}
             <div>
-              <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
+              <label className={`block text-xs font-semibold uppercase tracking-wider mb-1.5 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Upload Candidate Resume (PDF / DOCX)
               </label>
               <div
-                className={`border-2 border-dashed rounded-2xl p-6 transition text-center group cursor-pointer relative ${
+                className={`border-2 border-dashed rounded-2xl p-4 sm:p-5 transition text-center group cursor-pointer relative ${
                   isDark
                     ? 'border-slate-700/80 hover:border-cyan-500/60 bg-[#0a0d14]/60'
                     : 'border-slate-300 hover:border-cyan-500/70 bg-slate-50/80 hover:bg-slate-100/60'
@@ -822,7 +869,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 }`}>
                   Pasted Target Job Description (JD) <span className="text-rose-500">*</span>
                 </label>
-                <span className={`text-xs font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+                <span className={`text-xs ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
                   {profile.jobDescription.length} chars
                 </span>
               </div>
@@ -831,7 +878,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.jobDescription}
                 onChange={(e) => handleChange('jobDescription', e.target.value)}
                 placeholder="Paste the full job specification, roles & responsibilities, and required qualifications here..."
-                className={`w-full rounded-xl px-4 py-3 text-sm transition leading-relaxed focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`w-full rounded-xl px-4 py-2 text-sm transition leading-relaxed scroll-mb-28 focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   errors.jobDescription ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
                 } ${
                   isDark
@@ -848,35 +895,33 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
         {/* Form Actions Footer */}
         <div
-          className={`sticky bottom-4 z-20 backdrop-blur p-4 rounded-2xl shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4 border transition ${
+          className={`sticky bottom-2 z-20 backdrop-blur px-3 py-2 sm:px-4 rounded-2xl shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-2 border transition ${
             isDark ? 'bg-[#111625]/95 border-slate-700/80' : 'bg-white/95 border-slate-200'
           }`}
         >
-          <div className={`flex items-center gap-2 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+          <div className={`hidden lg:flex items-center gap-2 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
             <Sparkles className="w-4 h-4 text-cyan-500" />
             <span>Changes will immediately synchronize with the Candidate Dashboard.</span>
           </div>
 
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            {onCancel && (
-              <button
-                type="button"
-                onClick={onCancel}
-                disabled={loading}
-                className={`flex-1 sm:flex-none px-5 py-2.5 text-sm font-semibold rounded-xl transition border ${
-                  isDark
-                    ? 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border-slate-700'
-                    : 'text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border-slate-300 shadow-2xs'
-                }`}
-              >
-                Cancel
-              </button>
-            )}
+          <div className="flex items-center gap-2 w-full justify-end lg:w-auto shrink-0">
+            <button
+              type="button"
+              onClick={handleCancel}
+              disabled={loading}
+              className={`px-3 sm:px-5 py-2 text-sm font-semibold rounded-xl transition border ${
+                isDark
+                  ? 'text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 border-slate-700'
+                  : 'text-slate-700 hover:text-slate-900 bg-white hover:bg-slate-50 border-slate-300 shadow-2xs'
+              }`}
+            >
+              Cancel
+            </button>
 
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 sm:flex-none px-8 py-2.5 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:via-indigo-500 hover:to-purple-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-cyan-500/20 transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50"
+              className="flex-1 sm:flex-none px-2 sm:px-5 py-2 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:via-indigo-500 hover:to-purple-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-cyan-500/20 transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
               {loading ? 'Saving Profile...' : 'Save Profile & Update Dashboard →'}

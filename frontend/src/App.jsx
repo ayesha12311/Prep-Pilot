@@ -38,10 +38,13 @@ function DashboardPage() {
 
 function SetupPage() {
   const { handleNav } = useOutletContext();
+  const { user, sessionId } = useAuth();
   return (
     <ProfileSetup
+      key={JSON.stringify([user.id, sessionId])}
+      user={user}
+      sessionId={sessionId}
       onProfileComplete={() => handleNav('dashboard')}
-      onCancel={() => handleNav('dashboard')}
     />
   );
 }

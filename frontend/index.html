@@ -9,6 +9,9 @@
       tailwind.config = {
         darkMode: 'class',
         theme: {
+          fontFamily: {
+            sans: ['var(--ui-font)'],
+          },
           extend: {
             colors: {
               matte: {
@@ -35,10 +38,6 @@
                 blue: '#2F6FE0',
                 purple: '#7B3FF2',
               }
-            },
-            fontFamily: {
-              display: ['"Plus Jakarta Sans"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
-              hand: ['Caveat', 'cursive'],
             },
             boxShadow: {
               '2xs': '0 1px rgb(0 0 0 / 0.05)',

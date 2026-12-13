@@ -710,11 +710,11 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
           </span>
           <div className="flex items-center gap-2">
             {isFollowUpPrompt && !ended && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono border bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30">
+              <span className="px-2 py-0.5 rounded-full text-[10px] border bg-purple-500/10 text-purple-700 dark:text-purple-300 border-purple-500/30">
                 Follow-up {state.followUpDepth} of {MAX_FOLLOW_UPS}
               </span>
             )}
-            <span className="text-slate-500 dark:text-slate-400 font-mono">{progressPct}%</span>
+            <span className="text-slate-500 dark:text-slate-400 ">{progressPct}%</span>
           </div>
         </div>
         <div

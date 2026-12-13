@@ -273,7 +273,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
                   {/* Top Metadata Badges */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/60 pb-3">
                     <div className="flex items-center space-x-2">
-                      <span className="text-xs font-mono font-bold text-slate-500 dark:text-slate-400">#{idx + 1}</span>
+                      <span className="text-xs font-bold text-slate-500 dark:text-slate-400">#{idx + 1}</span>
                       <span className="px-2.5 py-0.5 bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-950 dark:text-indigo-300 dark:border-indigo-800 rounded-full text-xs font-semibold">
                         {q.category}
                       </span>
@@ -364,7 +364,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
                       <div className="font-bold text-indigo-700 dark:text-indigo-300 flex items-center space-x-1">
                         <span>💡 Answer Explanation &amp; Solution:</span>
                       </div>
-                      <div className="text-slate-700 dark:text-slate-300 leading-relaxed font-mono">
+                      <div className="text-slate-700 dark:text-slate-300 leading-relaxed ">
                         {q.explanation || 'No detailed explanation provided for this question.'}
                       </div>
                       {q.correct_answer && (

@@ -477,7 +477,7 @@ export default function Login() {
             {/* Bottom Playful Handwriting / Quote Annotation */}
             <div className="mt-8 flex items-center justify-between text-xs">
               <div
-                className={`italic font-serif tracking-wide ${
+                className={`italic tracking-wide ${
                   isDark ? "text-slate-500" : "text-indigo-400"
                 }`}
               >
@@ -492,7 +492,7 @@ export default function Login() {
                 )}
               </div>
               {isDark && (
-                <span className="text-[10px] tracking-widest text-slate-600 uppercase font-mono">
+                <span className="text-[10px] tracking-widest text-slate-600 uppercase ">
                   SAME GOAL HIGHER YOU
                 </span>
               )}

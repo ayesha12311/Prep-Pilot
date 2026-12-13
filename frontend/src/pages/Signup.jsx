@@ -185,7 +185,7 @@ export default function Signup() {
 
   return (
     <div
-      className={`relative isolate min-h-screen overflow-hidden font-display transition-colors duration-300 flex flex-col ${
+      className={`relative isolate min-h-screen overflow-hidden transition-colors duration-300 flex flex-col ${
         isDark ? 'bg-[#10162A] text-slate-100' : 'bg-[#F5F7FD] text-slate-900'
       } selection:bg-indigo-500 selection:text-white`}
     >
@@ -592,7 +592,7 @@ export default function Signup() {
       {/* ================= Decorative notes (light theme, large screens) ================= */}
       {!isDark && (
         <>
-          <div className="hidden xl:block absolute left-10 bottom-8 -rotate-12 font-hand text-2xl leading-6 text-purple-400/90 pointer-events-none">
+          <div className="hidden xl:block absolute left-10 bottom-8 -rotate-12 text-2xl leading-6 text-purple-400/90 pointer-events-none">
             Same
             <br />
             Goal
@@ -610,7 +610,7 @@ export default function Signup() {
             </span>
           </div>
 
-          <div className="hidden xl:block absolute right-8 bottom-8 -rotate-12 font-hand text-xl leading-5 text-purple-400/90 pointer-events-none text-right">
+          <div className="hidden xl:block absolute right-8 bottom-8 -rotate-12 text-xl leading-5 text-purple-400/90 pointer-events-none text-right">
             Prepare
             <br />
             Practice

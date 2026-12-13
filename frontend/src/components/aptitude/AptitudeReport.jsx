@@ -338,7 +338,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
                   >
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-semibold text-slate-900 dark:text-white">
-                        <span className="font-mono text-xs opacity-60 mr-2">Q{idx + 1}.</span>
+                        <span className="text-xs opacity-60 mr-2">Q{idx + 1}.</span>
                         {qText}
                       </p>
                       <span
