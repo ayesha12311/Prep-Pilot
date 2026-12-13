@@ -47,9 +47,19 @@ def profile(client, db_session):
 
 
 @pytest.mark.parametrize("content, comm", [(None, None), (None, 9.0), (6.4, 9.0)])
-def test_answer_scores_survive_reporting(client, db_session, profile, content, comm):
+def test_answer_scores_survive_reporting(client, db_session, profile, monkeypatch, content, comm):
     interview_id = client.post(f"{BASE}/start/1").json()["interview_id"]
     question = db_session.get(InterviewSession, interview_id).questions[0]
+    monkeypatch.setattr(
+        interview_routes,
+        "decide_next",
+        Mock(return_value={
+            "action": "next",
+            "probe_type": None,
+            "ack": "Okay.",
+            "spoken_text": "Let's move on.",
+        }),
+    )
     llm_service.generate_json.side_effect = [
         llm_service.LLMError("offline") if content is None else {"score": content, "reasoning": "Partial"},
         {} if comm is None else {"score": comm, "notes": "Clear"},

@@ -1,10 +1,8 @@
-from fastapi import APIRouter, Depends, UploadFile, File, Form, status
+from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, File, Form, status
 from fastapi.responses import JSONResponse
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict, Any
 from datetime import datetime
-import json
 import logging
 import os
 import tempfile
@@ -33,14 +31,13 @@ from app.schemas.interview import (
 
 from app.agents import evaluate_content, evaluate_communication, evaluate_speech, evaluate_visual
 from app.agents.contracts import QuestionItemSchema
+from app.agents.dialogue_agent import decide_next
 from app.agents.question_generator import generate_questions
+from app.agents.report_agent import generate_report
+from app.services.interview_orchestrator import OrchestratorError, process_interview_answer
 from app.services.stt_service import transcribe as transcribe_audio_file, STTError
 
-from app.agents.stubs import (
-    decide_next,
-    transcribe,
-    generate_report,
-)
+transcribe = transcribe_audio_file
 
 router = APIRouter(prefix="/interview", tags=["Interview Module"])
 logger = logging.getLogger(__name__)
@@ -588,106 +585,60 @@ async def transcribe_audio(
 @router.post(
     "/ai/{interview_id}/answer",
     response_model=AnswerSubmitResponse,
-    responses={404: {"model": APIErrorResponse}},
+    responses={
+        404: {"model": APIErrorResponse},
+        400: {"model": APIErrorResponse},
+        409: {"model": APIErrorResponse},
+        413: {"model": APIErrorResponse},
+        415: {"model": APIErrorResponse},
+        422: {"model": APIErrorResponse},
+    },
 )
 async def submit_turn_answer(
     interview_id: int,
+    background_tasks: BackgroundTasks,
     question_id: int = Form(...),
     answer_text: Optional[str] = Form(None),
     landmarks: Optional[str] = Form(None),
     audio: Optional[UploadFile] = File(None),
+    probe_type: Optional[str] = Form(None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Processes candidate answer for an owned interview and verified question,
-    persists record, and returns AI dialogue decision.
+    Validate interview ownership and delegate turn processing to the Interview Orchestrator.
     """
     interview = _get_owned_interview(interview_id, user, db)
-    if not interview:
+    if not interview or interview.mode != "ai":
         return api_error(
             status_code=status.HTTP_404_NOT_FOUND,
             message=f"Interview {interview_id} not found.",
             code="INTERVIEW_NOT_FOUND",
         )
 
-    question = (
-        db.query(InterviewQuestion)
-        .filter(
-            InterviewQuestion.id == question_id,
-            InterviewQuestion.interview_id == interview_id,
+    try:
+        return await process_interview_answer(
+            interview=interview,
+            question_id=question_id,
+            answer_text=answer_text,
+            landmarks=landmarks,
+            audio=audio,
+            db=db,
+            background_tasks=background_tasks,
+            probe_type=probe_type,
+            transcribe_fn=transcribe,
+            decide_next_fn=decide_next,
+            evaluate_content_fn=evaluate_content,
+            evaluate_communication_fn=evaluate_communication,
+            evaluate_speech_fn=evaluate_speech,
+            evaluate_visual_fn=evaluate_visual,
         )
-        .first()
-    )
-    if not question:
+    except OrchestratorError as exc:
         return api_error(
-            status_code=status.HTTP_404_NOT_FOUND,
-            message=f"Question {question_id} not found for interview {interview_id}.",
-            code="QUESTION_NOT_FOUND",
+            status_code=exc.status_code,
+            message=exc.message,
+            code=exc.code,
         )
-
-    final_text = answer_text or ""
-    speech_eval = None
-    if audio:
-        temp = tempfile.NamedTemporaryFile(suffix=".webm", delete=False)
-        temp_path = temp.name
-        try:
-            with temp:
-                temp.write(await audio.read())
-            if not final_text:
-                final_text = transcribe(temp_path).get("transcript", "")
-            speech_eval = await run_in_threadpool(evaluate_speech, temp_path, final_text)
-        finally:
-            if os.path.exists(temp_path):
-                try:
-                    os.remove(temp_path)
-                except Exception:
-                    pass
-
-    landmark_dict = None
-    if landmarks and interview.camera_opt_in:
-        try:
-            landmark_dict = json.loads(landmarks)
-            landmark_dict.setdefault("opted_in", True)
-        except Exception:
-            landmark_dict = None
-
-    content_eval = evaluate_content(question.question_text, final_text, question.expected_points or [])
-    comm_eval = evaluate_communication(final_text)
-    visual_eval = evaluate_visual(landmark_dict) if interview.camera_opt_in else None
-
-    answer_record = InterviewAnswer(
-        interview_id=interview_id,
-        question_id=question_id,
-        is_follow_up=False,
-        transcript=final_text,
-        content_score=content_eval.get("score"),
-        content_reasoning=content_eval.get("reasoning"),
-        comm_score=comm_eval.get("score"),
-        comm_notes=comm_eval.get("notes"),
-        speech_json=speech_eval,
-        visual_json=visual_eval,
-    )
-    db.add(answer_record)
-    db.commit()
-    db.refresh(answer_record)
-
-    decision = decide_next(
-        question={"question_text": question.question_text},
-        answer=final_text,
-        history=[],
-        context={},
-        follow_up_depth=0,
-    )
-
-    return AnswerSubmitResponse(
-        transcript=final_text,
-        action=decision["action"],
-        ack=decision["ack"],
-        spoken_text=decision["spoken_text"],
-        question_id=question_id,
-        probe_type=decision.get("probe_type"),
-    )
 
 
 # ============================================================================

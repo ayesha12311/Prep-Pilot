@@ -19,9 +19,9 @@ from app.agents.communication_evaluator import evaluate_communication
 from app.agents.speech_evaluator import evaluate_speech
 from app.agents.visual_evaluator import evaluate_visual
 from app.agents.report_agent import generate_report
+from app.agents.dialogue_agent import decide_next
 from app.agents.stubs import (
     generate_questions,
-    decide_next,
     transcribe,
 )
 
