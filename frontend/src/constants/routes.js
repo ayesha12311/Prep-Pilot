@@ -11,6 +11,11 @@ export const VIEW_PATHS = {
   voice_test: '/voice-test',
 };
 
+// Ignore stale room URLs stored in older report history entries.
+export function reportBackPath({ state }) {
+  return state?.from === VIEW_PATHS.dashboard ? VIEW_PATHS.dashboard : VIEW_PATHS.interview;
+}
+
 export const pathToView = (pathname) => {
   if (pathname === '/voice-test') return 'voice_test';
   if (pathname === '/aptitude/report') return 'aptitude_report';
