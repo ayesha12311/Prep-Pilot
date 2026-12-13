@@ -219,7 +219,7 @@ export const api = {
   async getResumeReport(sessionId) {
     requireSession(sessionId);
     const res = await fetch(`${API_BASE_URL}/resume/report/${sessionId}`, { headers: authHeaders() });
-    if (!res.ok) throw new Error((await res.json()).detail || 'Report retrieval failed');
+    if (!res.ok) throw Object.assign(new Error((await res.json()).detail || 'Report retrieval failed'), { status: res.status });
     return res.json();
   },
 
