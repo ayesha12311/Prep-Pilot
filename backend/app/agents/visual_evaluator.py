@@ -3,6 +3,9 @@
 import math
 from app.agents.contracts import VisualEvaluationSchema
 
+MAX_LANDMARK_POINTS = 1000
+MAX_GESTURE_FREQUENCY = 120.0
+
 
 def _optional_metric(metrics: dict, key: str, *, upper: float | None = None) -> float | None:
     value = metrics.get(key)
@@ -32,7 +35,7 @@ def evaluate_visual(landmarks: dict) -> dict | None:
         return VisualEvaluationSchema(
             score=0.0, eye_contact_pct=0.0, posture_stability=None, gesture_frequency=None
         ).model_dump()
-    if not isinstance(face, list) or len(face) <= 263:
+    if not isinstance(face, list) or len(face) <= 263 or len(face) > MAX_LANDMARK_POINTS:
         return None
     if metrics.get("faceDetected", True) is not True:
         return None
@@ -62,7 +65,9 @@ def evaluate_visual(landmarks: dict) -> dict | None:
         eye_contact = float(max(0, int((1 - 1.4 * offset) * 100 + 0.5)))
 
     posture_stability = _optional_metric(metrics, "postureStability", upper=100.0)
-    gesture_frequency = _optional_metric(metrics, "gestureFrequency")
+    gesture_frequency = _optional_metric(
+        metrics, "gestureFrequency", upper=MAX_GESTURE_FREQUENCY
+    )
 
     if posture_stability is not None:
         combined = eye_contact * 0.7 + posture_stability * 0.3

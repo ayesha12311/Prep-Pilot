@@ -154,3 +154,20 @@ def test_malformed_payload_is_rejected_despite_a_valid_average(frame, damage):
     frame["metrics"]["eyeContactPct"] = 40
     damage(frame)
     assert evaluate_visual(frame) is None
+
+
+@pytest.mark.parametrize("value", [121.0, 9999.0, float("inf")])
+def test_out_of_range_gesture_frequency_is_ignored(frame, value):
+    frame["metrics"]["gestureFrequency"] = value
+    result = evaluate_visual(frame)
+    assert result == {
+        "score": 10.0,
+        "eye_contact_pct": 100.0,
+        "posture_stability": None,
+        "gesture_frequency": None,
+    }
+
+
+def test_oversized_landmark_array_is_rejected(frame):
+    frame["landmarks"] = [{"x": 0.5, "y": 0.5, "z": 0.0} for _ in range(1001)]
+    assert evaluate_visual(frame) is None

@@ -466,3 +466,26 @@ def test_timing_endpoint_reports_expired_and_finished_states(client, db_session,
     assert finished.json()["status"] == "finished"
     assert finished.json()["remaining_time_seconds"] == 0.0
     assert finished.json()["is_expired"] is True
+
+
+def test_oversized_landmarks_payload_is_ignored(client, db_session):
+    interview = InterviewSession(session_id=1, mode="ai", camera_opt_in=True)
+    interview.questions = [InterviewQuestion(question_text="Why this role?", order_index=0)]
+    db_session.add(interview)
+    db_session.commit()
+
+    oversized = json.dumps({"landmarks": [{"x": 0.5, "y": 0.5, "z": 0.0}] * 5000})
+    assert len(oversized.encode("utf-8")) > 131_072
+    response = client.post(
+        f"{BASE}/{interview.id}/answer",
+        data={
+            "question_id": str(interview.questions[0].id),
+            "answer_text": "Done.",
+            "landmarks": oversized,
+        },
+    )
+
+    assert response.status_code == 200
+    db_session.expire_all()
+    answer = db_session.query(InterviewAnswer).filter_by(interview_id=interview.id).one()
+    assert answer.visual_json is None
