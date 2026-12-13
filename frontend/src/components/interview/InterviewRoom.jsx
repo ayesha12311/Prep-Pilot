@@ -196,6 +196,8 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
   const [cameraActive, setCameraActive] = useState(false);
   const cameraActiveRef = useRef(false);
   const latestVisualSampleRef = useRef(null);
+  // Snapshot frozen at the first submit of an answer and reused by retries: { payload } or null.
+  const heldVisualRef = useRef(null);
 
   const {
     landmarks,
@@ -223,6 +225,8 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
   const handleCameraDisabled = useCallback(() => {
     cameraActiveRef.current = false;
     latestVisualSampleRef.current = null;
+    // Edited in place, so a submission already in flight sees it too.
+    if (heldVisualRef.current) heldVisualRef.current.payload = null;
     setCameraActive(false);
     stopDetection();
   }, [stopDetection]);
@@ -248,41 +252,58 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
 
   // Capture latest numerical-only coordinates and derived metrics while answering.
   useEffect(() => {
-    if (!cameraActive || !isAnswering) return;
-    if (
-      Array.isArray(landmarks) &&
-      landmarks.length > 263 &&
-      landmarkMetrics?.faceDetected
-    ) {
-      const prev = latestVisualSampleRef.current?.postureStats;
-      // Average over every sampled frame, so one glance at submit time cannot set the score.
-      const prevEye = latestVisualSampleRef.current?.eyeStats;
-      const eyeSum = (prevEye?.sum || 0) + landmarkMetrics.eyeContactPct;
-      const eyeCount = (prevEye?.count || 0) + 1;
-      const hasPosture = typeof landmarkMetrics.postureStability === 'number';
-      const postureSum = (prev?.sum || 0) + (hasPosture ? landmarkMetrics.postureStability : 0);
-      const postureCount = (prev?.count || 0) + (hasPosture ? 1 : 0);
-      const avgPosture = postureCount > 0 ? Math.round(postureSum / postureCount) : undefined;
+    if (!cameraActive || !isAnswering || !landmarkMetrics) return;
+    const hasFace = Boolean(
+      landmarkMetrics.faceDetected && Array.isArray(landmarks) && landmarks.length > 263
+    );
+    const failedNow = Boolean(landmarkMetrics.detectorFailed);
+    // Every processed frame counts: a face, no face (zero), or a detector failure.
+    if (!hasFace && !failedNow && landmarkMetrics.faceDetected !== false) return;
 
-      latestVisualSampleRef.current = {
-        postureStats: { sum: postureSum, count: postureCount },
-        eyeStats: { sum: eyeSum, count: eyeCount },
-        payload: {
-          landmarks: landmarks.map((pt) => ({ x: pt.x, y: pt.y, z: pt.z })),
-          metrics: {
-            faceDetected: true,
-            landmarkCount: landmarkMetrics.landmarkCount,
-            eyeContactPct: Math.round(eyeSum / eyeCount),
-            headStability: landmarkMetrics.headStability,
-            ...(avgPosture !== undefined ? { postureStability: avgPosture } : {}),
-            ...(typeof landmarkMetrics.gestureFrequency === 'number'
-              ? { gestureFrequency: landmarkMetrics.gestureFrequency }
-              : {}),
-            timestampMs: landmarkMetrics.timestampMs,
-          },
+    const prev = latestVisualSampleRef.current;
+    // One failure makes the whole answer's eye contact unknown.
+    const detectorFailed = failedNow || Boolean(prev?.eyeStats.failed);
+    // Average over every processed frame, so one glance at submit time cannot set the score.
+    const eyeSum = (prev?.eyeStats.sum || 0) + (hasFace ? landmarkMetrics.eyeContactPct : 0);
+    const eyeCount = (prev?.eyeStats.count || 0) + 1;
+
+    // Coordinates and the other metrics come from the latest frame that had a face.
+    let face = prev?.face;
+    let postureStats = prev?.postureStats;
+    if (hasFace) {
+      const hasPosture = typeof landmarkMetrics.postureStability === 'number';
+      const postureSum = (postureStats?.sum || 0) + (hasPosture ? landmarkMetrics.postureStability : 0);
+      const postureCount = (postureStats?.count || 0) + (hasPosture ? 1 : 0);
+      postureStats = { sum: postureSum, count: postureCount };
+      const avgPosture = postureCount > 0 ? Math.round(postureSum / postureCount) : undefined;
+      face = {
+        landmarks: landmarks.map((pt) => ({ x: pt.x, y: pt.y, z: pt.z })),
+        metrics: {
+          faceDetected: true,
+          landmarkCount: landmarkMetrics.landmarkCount,
+          headStability: landmarkMetrics.headStability,
+          ...(avgPosture !== undefined ? { postureStability: avgPosture } : {}),
+          ...(typeof landmarkMetrics.gestureFrequency === 'number'
+            ? { gestureFrequency: landmarkMetrics.gestureFrequency }
+            : {}),
+          timestampMs: landmarkMetrics.timestampMs,
         },
       };
     }
+
+    latestVisualSampleRef.current = {
+      face,
+      postureStats,
+      eyeStats: { sum: eyeSum, count: eyeCount, failed: detectorFailed },
+      payload: {
+        ...(face ? { landmarks: face.landmarks } : {}),
+        metrics: {
+          ...(face ? face.metrics : { faceDetected: false }),
+          eyeContactPct: detectorFailed ? null : Math.round(eyeSum / eyeCount),
+          ...(detectorFailed ? { detectorFailed: true } : {}),
+        },
+      },
+    };
   }, [cameraActive, isAnswering, landmarks, landmarkMetrics]);
 
   useEffect(() => {
@@ -291,6 +312,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
       mountedRef.current = false;
       cameraActiveRef.current = false;
       latestVisualSampleRef.current = null;
+      heldVisualRef.current = null;
       flowRef.current += 1;
       if (pauseTimerRef.current) clearTimeout(pauseTimerRef.current);
       stopDetection();
@@ -314,6 +336,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
       pauseTimerRef.current = null;
     }
     latestVisualSampleRef.current = null;
+    heldVisualRef.current = null;
     stopDetection();
     cancel();
     discard();
@@ -428,10 +451,10 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
     ) return;
 
     const question = snapshot.questions[snapshot.index];
-    const visualSnapshot =
-      cameraActiveRef.current && latestVisualSampleRef.current?.payload
-        ? latestVisualSampleRef.current.payload
-        : null;
+    if (!heldVisualRef.current) {
+      heldVisualRef.current = { payload: latestVisualSampleRef.current?.payload ?? null };
+    }
+    const held = heldVisualRef.current; // read after transcription: the camera may be turned off meanwhile
     latestVisualSampleRef.current = null;
     stopDetection();
 
@@ -453,8 +476,8 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
         answerText: text,
         audioBlob: blob
       };
-      if (visualSnapshot && cameraActiveRef.current) {
-        answerPayload.landmarks = visualSnapshot;
+      if (held.payload && cameraActiveRef.current) {
+        answerPayload.landmarks = held.payload;
       }
       response = await api.submitInterviewAnswer(interviewId, answerPayload);
     } catch (err) {
@@ -470,6 +493,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
 
     submittingRef.current = false;
     if (!mountedRef.current) return;
+    heldVisualRef.current = null;
     discard();
     setTypedAnswer('');
 
@@ -595,6 +619,11 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
       if (mountedRef.current) discard();
       if (mountedRef.current) setRecorderBusy(null);
       return;
+    }
+    // A new recording is a new answer attempt, not a retry of the failed one.
+    if (heldVisualRef.current) {
+      heldVisualRef.current = null;
+      latestVisualSampleRef.current = null;
     }
     setRecorderBusy(null);
   };

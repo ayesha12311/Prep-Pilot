@@ -267,3 +267,214 @@ it('never tracks a camera that was not opted in at setup', async () => {
   expect(tracking.startDetection).not.toHaveBeenCalled();
   expect(api.submitInterviewAnswer.mock.calls[0][1].landmarks).toBeUndefined();
 });
+
+function mockVisualInterview() {
+  navigator.mediaDevices.getUserMedia.mockImplementation(async () => ({
+    getTracks: () => [{ stop: vi.fn() }],
+  }));
+  const face = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+  const hook = {
+    landmarks: face,
+    metrics: { faceDetected: true, landmarkCount: 478, eyeContactPct: 91, headStability: 96, timestampMs: 1 },
+    isReady: true,
+    error: '',
+    startDetection: vi.fn().mockResolvedValue(true),
+    stopDetection: vi.fn(),
+  };
+  useLandmarks.mockImplementation(() => ({ ...hook }));
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([
+    { id: 10, question_text: 'Question one?' },
+    { id: 11, question_text: 'Question two?' },
+  ]);
+  // Frames seen after the first submit would report a different eye contact value.
+  const laterFrame = () => {
+    hook.metrics = { ...hook.metrics, eyeContactPct: 12, timestampMs: 2 };
+  };
+  return { hook, laterFrame };
+}
+
+async function answerByTyping(text) {
+  fireEvent.change(await screen.findByLabelText(/Or type your answer/i), { target: { value: text } });
+  fireEvent.click(screen.getByRole('button', { name: /Submit answer/i }));
+}
+
+it('resends the original visual snapshot when a failed submission is retried', async () => {
+  const { laterFrame } = mockVisualInterview();
+  const submit = vi.spyOn(api, 'submitInterviewAnswer')
+    .mockRejectedValueOnce(new Error('Server error'))
+    .mockRejectedValueOnce(new Error('Server error'))
+    .mockResolvedValue({ action: 'next', transcript: 'Answer' });
+  render(<InterviewRoom sessionId={42} interviewId={21} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+
+  await answerByTyping('Answer');
+  await screen.findByText(/Server error/);
+  laterFrame();
+  await answerByTyping('Answer');
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  await screen.findByText(/Server error/);
+  await answerByTyping('Answer');
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(3));
+
+  for (const [, payload] of submit.mock.calls) {
+    expect(payload.landmarks.metrics.eyeContactPct).toBe(91);
+  }
+
+  // The next answer must not reuse the previous snapshot.
+  await screen.findByText('Question two?', {}, { timeout: 3000 });
+  act(() => utterance.onend());
+  await answerByTyping('Second answer');
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(4));
+  expect(submit.mock.calls[3][1].landmarks.metrics.eyeContactPct).toBe(12);
+});
+
+it('takes a new snapshot when the candidate records again after a failure', async () => {
+  const { laterFrame } = mockVisualInterview();
+  vi.spyOn(api, 'transcribeInterviewAudio').mockResolvedValue({ transcript: 'My answer' });
+  const submit = vi.spyOn(api, 'submitInterviewAnswer')
+    .mockRejectedValueOnce(new Error('Server error'))
+    .mockResolvedValue({ action: 'next', transcript: 'My answer' });
+  render(<InterviewRoom sessionId={42} interviewId={22} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+
+  fireEvent.click(await screen.findByText('Record answer'));
+  fireEvent.click(await screen.findByText('Finish answer'));
+  await screen.findByText(/Server error/);
+  fireEvent.click(screen.getByRole('button', { name: /Discard recording/i }));
+  fireEvent.click(await screen.findByText('Record answer'));
+  const finish = await screen.findByText('Finish answer');
+  laterFrame(); // a frame that arrives during the new recording
+  fireEvent.click(finish);
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+
+  expect(submit.mock.calls[1][1].landmarks.metrics.eyeContactPct).toBe(12);
+});
+
+it('never tracks when the camera was not chosen at setup, even if turned on in the room', async () => {
+  const { hook } = mockVisualInterview();
+  const submit = vi.spyOn(api, 'submitInterviewAnswer').mockResolvedValue({ action: 'next' });
+  render(<InterviewRoom sessionId={42} interviewId={23} camera={false} />);
+  fireEvent.click(await screen.findByRole('button', { name: /Allow camera/i }));
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+  await answerByTyping('Audio only');
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+
+  expect(hook.startDetection).not.toHaveBeenCalled();
+  expect(submit.mock.calls[0][1].landmarks).toBeUndefined();
+  expect(screen.queryByText(/Tracking/)).toBeNull();
+});
+
+// Delivers one processed frame per step, then submits and returns the visual payload.
+// A number is a detected face with that eye contact; 'none' and 'error' are the other outcomes.
+async function visualPayloadFor(frames) {
+  const tracking = mockFaceTracking();
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 30, question_text: 'Eyes?' }]);
+  const submit = vi.spyOn(api, 'submitInterviewAnswer').mockResolvedValue({ action: 'next' });
+  render(<InterviewRoom sessionId={42} interviewId={30} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+  const input = await screen.findByLabelText(/Or type your answer/i);
+  frames.forEach((frame, i) => {
+    if (typeof frame === 'number') {
+      tracking.sample(frame);
+    } else {
+      tracking.landmarks = null;
+      tracking.metrics = frame === 'none'
+        ? { faceDetected: false, eyeContactPct: 0 }
+        : { faceDetected: false, eyeContactPct: null, detectorFailed: true };
+    }
+    // Each keystroke re-renders the room, which delivers the frame.
+    fireEvent.change(input, { target: { value: 'a'.repeat(i + 1) } });
+  });
+  fireEvent.click(screen.getByRole('button', { name: /Submit answer/i }));
+  await waitFor(() => expect(submit).toHaveBeenCalled());
+  return submit.mock.calls[0][1].landmarks;
+}
+
+it.each([
+  ['faces in every frame', [90, 60, 30], 60],
+  ['frames without a face counted as zero', [90, 'none', 90, 'none'], 45],
+  ['no face on the last frame', [80, 40, 'none'], 40],
+])('averages eye contact with %s', async (_, frames, expected) => {
+  const payload = await visualPayloadFor(frames);
+
+  expect(payload.metrics.eyeContactPct).toBe(expected);
+  expect(payload.metrics.faceDetected).toBe(true);
+  expect(payload.landmarks).toHaveLength(478);
+});
+
+it('sends zero eye contact and no coordinates when no frame has a face', async () => {
+  const payload = await visualPayloadFor(['none', 'none', 'none']);
+
+  expect(payload).toEqual({ metrics: { faceDetected: false, eyeContactPct: 0 } });
+});
+
+it.each([
+  ['on every frame', ['error', 'error']],
+  ['after good frames', [90, 80, 'error']],
+  ['before good frames', ['error', 90, 80]],
+  ['between frames without a face', ['none', 'error', 'none']],
+])('sends null eye contact, never zero, when the detector fails %s', async (_, frames) => {
+  const payload = await visualPayloadFor(frames);
+
+  expect(payload.metrics.detectorFailed).toBe(true);
+  expect(payload.metrics.eyeContactPct).toBeNull();
+});
+
+// Records an answer and leaves transcription pending, so the camera can be toggled meanwhile.
+async function submitWithPendingTranscription(interviewId) {
+  mockVisualInterview();
+  let finishTranscription;
+  vi.spyOn(api, 'transcribeInterviewAudio').mockImplementation(
+    () => new Promise((resolve) => { finishTranscription = () => resolve({ transcript: 'My answer' }); })
+  );
+  const submit = vi.spyOn(api, 'submitInterviewAnswer').mockResolvedValue({ action: 'next' });
+  render(<InterviewRoom sessionId={42} interviewId={interviewId} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+  fireEvent.click(await screen.findByText('Record answer'));
+  fireEvent.click(await screen.findByText('Finish answer'));
+  await waitFor(() => expect(api.transcribeInterviewAudio).toHaveBeenCalled());
+  return { submit, finishTranscription: () => act(async () => finishTranscription()) };
+}
+
+async function toggleCameraOffAndOn() {
+  fireEvent.click(screen.getByRole('button', { name: /Turn camera off/i }));
+  fireEvent.click(screen.getByRole('button', { name: /Allow camera/i }));
+  await screen.findByLabelText('Your camera');
+}
+
+it('drops the snapshot when the camera goes off and on during transcription', async () => {
+  const { submit, finishTranscription } = await submitWithPendingTranscription(31);
+  await toggleCameraOffAndOn();
+  await finishTranscription();
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit.mock.calls[0][1].landmarks).toBeUndefined();
+
+  // The next answer collects a fresh snapshot.
+  await screen.findByText('Question two?', {}, { timeout: 3000 });
+  act(() => utterance.onend());
+  await answerByTyping('Second answer');
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  expect(submit.mock.calls[1][1].landmarks.metrics.eyeContactPct).toBe(91);
+});
+
+it('keeps the snapshot when the camera stays on during transcription', async () => {
+  const { submit, finishTranscription } = await submitWithPendingTranscription(32);
+  await finishTranscription();
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit.mock.calls[0][1].landmarks.metrics.eyeContactPct).toBe(91);
+});
+
+it('still sends the snapshot when the interview is ended during transcription', async () => {
+  vi.spyOn(api, 'finishAIInterview').mockResolvedValue({ overall_score: 7 });
+  const { submit, finishTranscription } = await submitWithPendingTranscription(33);
+  fireEvent.click(screen.getByRole('button', { name: /End Early/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'End interview' }));
+  await finishTranscription();
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit.mock.calls[0][1].landmarks.metrics.eyeContactPct).toBe(91);
+});

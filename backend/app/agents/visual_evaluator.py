@@ -19,11 +19,22 @@ def evaluate_visual(landmarks: dict) -> dict | None:
     """Expect the hook's landmarks array wrapped with the route's opt-in flag."""
     if not isinstance(landmarks, dict) or landmarks.get("opted_in") is not True:
         return None
+    metrics = landmarks.get("metrics", {})
+    if not isinstance(metrics, dict) or metrics.get("detectorFailed") is True:
+        return None  # eye contact is unknown, so never fall back to a single frame
     face = landmarks.get("landmarks")
+    # The face was looked for in every frame and never found: a measured zero.
+    if (
+        face is None
+        and metrics.get("faceDetected") is False
+        and _optional_metric(metrics, "eyeContactPct", upper=100.0) == 0
+    ):
+        return VisualEvaluationSchema(
+            score=0.0, eye_contact_pct=0.0, posture_stability=None, gesture_frequency=None
+        ).model_dump()
     if not isinstance(face, list) or len(face) <= 263:
         return None
-    metrics = landmarks.get("metrics", {})
-    if not isinstance(metrics, dict) or metrics.get("faceDetected", True) is not True:
+    if metrics.get("faceDetected", True) is not True:
         return None
 
     # Only the normalized horizontal coordinates enter the hook's yaw estimate.
@@ -32,21 +43,23 @@ def evaluate_visual(landmarks: dict) -> dict | None:
         if not isinstance(point, dict):
             return None
         x = point.get("x")
-        if type(x) not in (float, int) or not 0 <= x <= 1:
+        if type(x) not in (float, int) or (type(x) is float and not math.isfinite(x)):
             return None
 
-    nose, left, right = (point["x"] for point in points)
-    if left == right:
-        return None
-    # Mirror useLandmarks: nose offset from eye midpoint in units of eye span.
-    # This estimates facing the camera, not actual gaze or emotional state.
-    offset = abs(nose - (left + right) / 2) / max(0.01, abs(right - left))
-    alignment = max(0, int((1 - 1.4 * offset) * 100 + 0.5))
-
-    # Prefer the browser's whole-answer average; the landmarks are only one frame.
+    # The browser's whole-answer average is the measurement; the landmarks are only
+    # one frame, which may be partly outside the picture.
     eye_contact = _optional_metric(metrics, "eyeContactPct", upper=100.0)
     if eye_contact is None:
-        eye_contact = float(alignment)
+        if "eyeContactPct" in metrics:
+            return None  # an unusable measurement is never replaced by a single frame
+        # Payload without an average: estimate from this frame, which must be fully visible.
+        nose, left, right = (point["x"] for point in points)
+        if not all(0 <= x <= 1 for x in (nose, left, right)) or left == right:
+            return None
+        # Mirror useLandmarks: nose offset from eye midpoint in units of eye span.
+        # This estimates facing the camera, not actual gaze or emotional state.
+        offset = abs(nose - (left + right) / 2) / max(0.01, abs(right - left))
+        eye_contact = float(max(0, int((1 - 1.4 * offset) * 100 + 0.5)))
 
     posture_stability = _optional_metric(metrics, "postureStability", upper=100.0)
     gesture_frequency = _optional_metric(metrics, "gestureFrequency")

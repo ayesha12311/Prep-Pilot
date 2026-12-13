@@ -17,6 +17,15 @@ const HAND_MODEL_URL =
 const STATE_THROTTLE_MS = 150;
 const MIN_SHOULDER_VISIBILITY = 0.35;
 const HAND_MOVEMENT_THRESHOLD = 0.018;
+// A burst ends only when the hands were seen resting: at least this long since
+// the last movement, and in at least this many samples. The sample count stops a
+// slow device's long frame gaps from looking like rest.
+const GESTURE_REST_MS = 750;
+const MIN_REST_SAMPLES = 2;
+// A hand that would have jumped further than this between samples is not the same hand.
+const MAX_HAND_MATCH_DISTANCE = 0.3;
+// No rate is reported until the hands have been observed for this long.
+const MIN_GESTURE_WINDOW_MS = 5000;
 
 function isValidCoord(point) {
   return (
@@ -114,55 +123,80 @@ function computeShoulderPosture(poseLandmarks, previousMidpoint) {
   };
 }
 
-function updateHandGestureTracker(handLandmarks, tracker, nowMs) {
-  if (!Array.isArray(handLandmarks) || handLandmarks.length === 0) {
-    tracker.previousCenters = [];
-    return tracker.seenCount > 0 && tracker.firstSeenMs !== null
-      ? computeGestureRate(tracker.movementEvents, tracker.firstSeenMs, nowMs)
-      : null;
-  }
+function createHandTracker() {
+  return {
+    firstSeenMs: null,
+    lastMovementMs: null,
+    restSamples: 0,
+    movementEvents: 0,
+    previousCenters: [],
+  };
+}
 
-  const centers = handLandmarks
+/**
+ * Pairs hands between two samples one-to-one, closest pairs first, and returns
+ * the distance of each pair. A hand left without a partner (one that just
+ * appeared, or jumped too far) has no known movement: it is only a new baseline.
+ */
+function matchHandDistances(previous, current) {
+  const pairs = previous
+    .flatMap((from, i) =>
+      current.map((to, j) => ({ i, j, distance: Math.hypot(to.x - from.x, to.y - from.y) }))
+    )
+    .filter((pair) => pair.distance <= MAX_HAND_MATCH_DISTANCE)
+    .sort((a, b) => a.distance - b.distance);
+
+  const usedPrevious = new Set();
+  const usedCurrent = new Set();
+  const distances = [];
+  for (const { i, j, distance } of pairs) {
+    if (!usedPrevious.has(i) && !usedCurrent.has(j)) {
+      usedPrevious.add(i);
+      usedCurrent.add(j);
+      distances.push(distance);
+    }
+  }
+  return distances;
+}
+
+/**
+ * Counts bursts of hand movement, not classified gestures: continuous movement
+ * is one event until the hands are seen resting. Returns bursts per minute since
+ * a hand was first seen, or null while there is too little data.
+ */
+function updateHandGestureTracker(handLandmarks, tracker, nowMs) {
+  const centers = (Array.isArray(handLandmarks) ? handLandmarks : [])
     .map((hand) => hand?.[9] || hand?.[0])
     .filter(isValidCoord)
     .map((pt) => ({ x: pt.x, y: pt.y }));
 
-  if (centers.length === 0) {
-    tracker.previousCenters = [];
-    return tracker.seenCount > 0 && tracker.firstSeenMs !== null
-      ? computeGestureRate(tracker.movementEvents, tracker.firstSeenMs, nowMs)
-      : null;
-  }
-
-  if (tracker.firstSeenMs === null) {
+  if (centers.length > 0 && tracker.firstSeenMs === null) {
     tracker.firstSeenMs = nowMs;
   }
-  tracker.seenCount += 1;
 
-  if (tracker.previousCenters.length > 0) {
-    const count = Math.min(centers.length, tracker.previousCenters.length);
-    let moved = false;
-    for (let i = 0; i < count; i += 1) {
-      const dist = Math.hypot(
-        centers[i].x - tracker.previousCenters[i].x,
-        centers[i].y - tracker.previousCenters[i].y
-      );
-      if (dist >= HAND_MOVEMENT_THRESHOLD) {
-        moved = true;
-        break;
-      }
-    }
-    if (moved) {
+  const distances = matchHandDistances(tracker.previousCenters, centers);
+  if (distances.some((distance) => distance >= HAND_MOVEMENT_THRESHOLD)) {
+    const rested =
+      tracker.restSamples >= MIN_REST_SAMPLES &&
+      nowMs - tracker.lastMovementMs >= GESTURE_REST_MS;
+    if (tracker.lastMovementMs === null || rested) {
       tracker.movementEvents += 1;
     }
+    tracker.lastMovementMs = nowMs;
+    tracker.restSamples = 0;
+  } else if (centers.length === 0 || distances.length > 0) {
+    // Hands gone or seen still. A hand with no partner tells us neither.
+    tracker.restSamples += 1;
   }
+  // Emptied when the hands disappear, so reappearing elsewhere is not movement.
   tracker.previousCenters = centers;
+
   return computeGestureRate(tracker.movementEvents, tracker.firstSeenMs, nowMs);
 }
 
 function computeGestureRate(events, firstSeenMs, nowMs) {
-  const elapsedMin = Math.max(1 / 60, (nowMs - firstSeenMs) / 60000);
-  return Number((events / elapsedMin).toFixed(1));
+  if (firstSeenMs === null || nowMs - firstSeenMs < MIN_GESTURE_WINDOW_MS) return null;
+  return Number((events / ((nowMs - firstSeenMs) / 60000)).toFixed(1));
 }
 
 /**
@@ -178,7 +212,10 @@ export function useLandmarks(videoRef) {
   const poseLandmarkerRef = useRef(null);
   const handLandmarkerRef = useRef(null);
   const visionRef = useRef(null);
-  const auxiliaryLoadingRef = useRef(false);
+  const visionPendingRef = useRef(null);
+  const landmarkerPendingRef = useRef(null);
+  const posePendingRef = useRef(null);
+  const handPendingRef = useRef(null);
   const animationRef = useRef(null);
   const isMountedRef = useRef(true);
   const detectionEpochRef = useRef(0);
@@ -186,12 +223,7 @@ export function useLandmarks(videoRef) {
   const lastEmitTimeRef = useRef(0);
   const previousNoseRef = useRef(null);
   const previousShoulderRef = useRef(null);
-  const handTrackerRef = useRef({
-    firstSeenMs: null,
-    seenCount: 0,
-    movementEvents: 0,
-    previousCenters: [],
-  });
+  const handTrackerRef = useRef(createHandTracker());
 
   const [isReady, setIsReady] = useState(false);
   const [landmarks, setLandmarks] = useState(null);
@@ -201,12 +233,7 @@ export function useLandmarks(videoRef) {
   const resetTrackingState = useCallback(() => {
     previousNoseRef.current = null;
     previousShoulderRef.current = null;
-    handTrackerRef.current = {
-      firstSeenMs: null,
-      seenCount: 0,
-      movementEvents: 0,
-      previousCenters: [],
-    };
+    handTrackerRef.current = createHandTracker();
   }, []);
 
   const stopDetection = useCallback(() => {
@@ -222,60 +249,54 @@ export function useLandmarks(videoRef) {
     }
   }, [resetTrackingState]);
 
-  const loadAuxiliaryTrackers = useCallback((vision, epoch) => {
-    if (auxiliaryLoadingRef.current || !vision) return;
-    auxiliaryLoadingRef.current = true;
+  // One load per model. A load that outlives a camera off/on is shared and kept,
+  // because model instances are reusable; it is only discarded after unmount.
+  const loadOnce = useCallback((instanceRef, pendingRef, create) => {
+    if (instanceRef.current) return Promise.resolve(instanceRef.current);
+    if (!pendingRef.current) {
+      pendingRef.current = (async () => create())()
+        .then((instance) => {
+          if (!isMountedRef.current) {
+            instance?.close?.();
+            return null;
+          }
+          instanceRef.current = instance;
+          return instance;
+        })
+        .finally(() => {
+          pendingRef.current = null; // a failed load can be retried
+        });
+    }
+    return pendingRef.current;
+  }, []);
 
-    const tasks = [];
-    if (!poseLandmarkerRef.current && typeof PoseLandmarker?.createFromOptions === 'function') {
-      tasks.push(
+  const loadAuxiliaryTrackers = useCallback((vision) => {
+    if (!vision) return;
+
+    if (typeof PoseLandmarker?.createFromOptions === 'function') {
+      loadOnce(poseLandmarkerRef, posePendingRef, () =>
         PoseLandmarker.createFromOptions(vision, {
           baseOptions: { modelAssetPath: POSE_MODEL_URL, delegate: 'CPU' },
           runningMode: 'VIDEO',
           numPoses: 1,
         })
-          .then((instance) => {
-            if (!isMountedRef.current || detectionEpochRef.current !== epoch) {
-              instance?.close?.();
-              return;
-            }
-            poseLandmarkerRef.current = instance;
-          })
-          .catch(() => {
-            // Optional shoulder tracking unavailable; keep postureStability null
-          })
-      );
+      ).catch(() => {
+        // Optional shoulder tracking unavailable; keep postureStability null
+      });
     }
 
-    if (!handLandmarkerRef.current && typeof HandLandmarker?.createFromOptions === 'function') {
-      tasks.push(
+    if (typeof HandLandmarker?.createFromOptions === 'function') {
+      loadOnce(handLandmarkerRef, handPendingRef, () =>
         HandLandmarker.createFromOptions(vision, {
           baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: 'CPU' },
           runningMode: 'VIDEO',
           numHands: 2,
         })
-          .then((instance) => {
-            if (!isMountedRef.current || detectionEpochRef.current !== epoch) {
-              instance?.close?.();
-              return;
-            }
-            handLandmarkerRef.current = instance;
-          })
-          .catch(() => {
-            // Optional hand tracking unavailable; keep gestureFrequency null
-          })
-      );
+      ).catch(() => {
+        // Optional hand tracking unavailable; keep gestureFrequency null
+      });
     }
-
-    if (tasks.length === 0) {
-      auxiliaryLoadingRef.current = false;
-      return;
-    }
-
-    Promise.allSettled(tasks).finally(() => {
-      auxiliaryLoadingRef.current = false;
-    });
-  }, []);
+  }, [loadOnce]);
 
   const startDetection = useCallback(async () => {
     const myEpoch = ++detectionEpochRef.current;
@@ -299,33 +320,30 @@ export function useLandmarks(videoRef) {
       }
 
       if (!landmarkerRef.current) {
-        const vision = visionRef.current || (await FilesetResolver.forVisionTasks(WASM_URL));
+        const vision = await loadOnce(visionRef, visionPendingRef, () =>
+          FilesetResolver.forVisionTasks(WASM_URL)
+        );
         if (!isMountedRef.current || detectionEpochRef.current !== myEpoch) {
           return false;
         }
-        visionRef.current = vision;
 
-        const instance = await FaceLandmarker.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: MODEL_URL,
-            delegate: 'CPU',
-          },
-          runningMode: 'VIDEO',
-          numFaces: 1,
-        });
-
-        if (!isMountedRef.current || detectionEpochRef.current !== myEpoch) {
-          instance?.close?.();
-          return false;
-        }
-        landmarkerRef.current = instance;
+        await loadOnce(landmarkerRef, landmarkerPendingRef, () =>
+          FaceLandmarker.createFromOptions(vision, {
+            baseOptions: {
+              modelAssetPath: MODEL_URL,
+              delegate: 'CPU',
+            },
+            runningMode: 'VIDEO',
+            numFaces: 1,
+          })
+        );
       }
 
       if (!isMountedRef.current || detectionEpochRef.current !== myEpoch) {
         return false;
       }
 
-      loadAuxiliaryTrackers(visionRef.current, myEpoch);
+      loadAuxiliaryTrackers(visionRef.current);
       setIsReady(true);
 
       const detect = () => {
@@ -357,7 +375,25 @@ export function useLandmarks(videoRef) {
           ) {
             lastEmitTimeRef.current = now;
 
-            const result = landmarker.detectForVideo(video, now);
+            let result;
+            try {
+              result = landmarker.detectForVideo(video, now);
+            } catch (detectorError) {
+              // A broken detector is not the same as an empty frame: eye contact is unknown.
+              setLandmarks(null);
+              setMetrics({
+                faceDetected: false,
+                detectorFailed: true,
+                landmarkCount: 0,
+                eyeContactPct: null,
+                headStability: 0,
+                postureStability: null,
+                gestureFrequency: null,
+                handsDetected: 0,
+                timestampMs: Math.round(now),
+              });
+              throw detectorError;
+            }
             const face = result?.faceLandmarks?.[0];
 
             let postureStability = null;
@@ -445,7 +481,7 @@ export function useLandmarks(videoRef) {
       }
       return false;
     }
-  }, [loadAuxiliaryTrackers, resetTrackingState, videoRef]);
+  }, [loadAuxiliaryTrackers, loadOnce, resetTrackingState, videoRef]);
 
   useEffect(() => {
     isMountedRef.current = true;
