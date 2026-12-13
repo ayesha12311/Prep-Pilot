@@ -57,9 +57,30 @@ def test_interview_score_through_dashboard(client, db_session, monkeypatch, scor
 
 
 def test_second_attempt_and_follow_ups(client, db_session, monkeypatch):
+    from app.api.v1 import interview as interview_routes
+
     session_id = 73
     client.use_session(session_id)
     monkeypatch.setattr(llm_service, "generate_json", Mock(return_value={"score": 7, "reasoning": "Good"}))
+    monkeypatch.setattr(
+        interview_routes,
+        "decide_next",
+        lambda q, a, h, c, d: (
+            {
+                "action": "follow_up",
+                "probe_type": "clarify",
+                "ack": "Okay.",
+                "spoken_text": "Can you share more details?",
+            }
+            if d == 0
+            else {
+                "action": "next",
+                "probe_type": None,
+                "ack": "Got it.",
+                "spoken_text": "Moving to the next question.",
+            }
+        ),
+    )
     first = InterviewSession(session_id=session_id, status="in_progress")
     first.questions = [InterviewQuestion(question_text=text, order_index=i)
                        for i, text in enumerate(["Why?", "How?"])]

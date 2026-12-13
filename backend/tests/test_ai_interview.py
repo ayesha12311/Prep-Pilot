@@ -8,7 +8,7 @@ from sqlalchemy import event
 from app.api.v1 import interview as interview_routes
 from app.models.interview import InterviewAnswer, InterviewQuestion, InterviewSession
 from app.models.profile import CandidateProfile
-from app.services import llm_service
+from app.services import interview_orchestrator, llm_service
 
 
 BASE = "/api/v1/interview/ai"
@@ -41,10 +41,11 @@ def test_audio_failure_cleanup(client, active_attempt, monkeypatch, caplog, tmp_
             temp.write = partial_write
         return temp
 
-    monkeypatch.setattr(interview_routes, "tempfile", Mock(NamedTemporaryFile=create_file))
+    target_mod = interview_routes if endpoint == "transcribe" else interview_orchestrator
+    monkeypatch.setattr(target_mod, "tempfile", Mock(NamedTemporaryFile=create_file))
     if failure == "delete":
         remove = Mock(side_effect=PermissionError("private-name recording"))
-        monkeypatch.setattr(interview_routes, "os", Mock(remove=remove))
+        monkeypatch.setattr(target_mod, "os", Mock(remove=remove))
 
     error = interview_routes.STTError("Cannot decode audio.", "AUDIO_TRANSCRIPTION_FAILED")
     decoder = Mock(side_effect=error)
@@ -54,24 +55,16 @@ def test_audio_failure_cleanup(client, active_attempt, monkeypatch, caplog, tmp_
         return client.post(f"{base}/{endpoint}", data={"question_id": question_id},
                            files={"audio": ("private-name.webm", b"recording", "audio/webm")})
 
-    if endpoint == "transcribe":
-        response = submit()
-        assert response.status_code == (500 if failure == "write" else 422)
-        assert response.json()["code"] == ("TRANSCRIPTION_FAILED" if failure == "write" else error.code)
-    elif failure == "write":
-        with pytest.raises(OSError, match="write failed"):
-            submit()
-    else:
-        with pytest.raises(interview_routes.STTError) as caught:
-            submit()
-        assert caught.value is error
+    response = submit()
+    assert response.status_code == (500 if failure == "write" else 422)
+    assert response.json()["code"] == ("TRANSCRIPTION_FAILED" if failure == "write" else error.code)
 
     assert len(paths) == 1
     assert decoder.call_count == (0 if failure == "write" else 1)
     if failure == "delete":
         remove.assert_called_once_with(str(paths[0]))
         paths[0].unlink()
-        warnings = [r for r in caplog.records if r.name == interview_routes.logger.name and r.levelname == "WARNING"]
+        warnings = [r for r in caplog.records if r.name == target_mod.logger.name and r.levelname == "WARNING"]
         assert len(warnings) == 1 and "delete" in warnings[0].message
         assert not warnings[0].exc_info
         for private in ("private-name", "recording", str(paths[0])):
@@ -147,9 +140,19 @@ def profile(client, db_session):
 
 
 @pytest.mark.parametrize("content, comm", [(None, None), (None, 9.0), (6.4, 9.0)])
-def test_answer_scores_survive_reporting(client, db_session, profile, content, comm):
+def test_answer_scores_survive_reporting(client, db_session, profile, monkeypatch, content, comm):
     interview_id = client.post(f"{BASE}/start/1").json()["interview_id"]
     question = db_session.get(InterviewSession, interview_id).questions[0]
+    monkeypatch.setattr(
+        interview_routes,
+        "decide_next",
+        Mock(return_value={
+            "action": "next",
+            "probe_type": None,
+            "ack": "Okay.",
+            "spoken_text": "Let's move on.",
+        }),
+    )
     llm_service.generate_json.side_effect = [
         llm_service.LLMError("offline") if content is None else {"score": content, "reasoning": "Partial"},
         {} if comm is None else {"score": comm, "notes": "Clear"},

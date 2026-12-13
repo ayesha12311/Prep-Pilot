@@ -13,9 +13,14 @@ from app.services import llm_service
 
 @pytest.fixture(autouse=True)
 def provider_settings(monkeypatch):
-    monkeypatch.setattr(llm_service.settings, "LLM_PROVIDER", "gemini")
-    monkeypatch.setattr(llm_service.settings, "LLM_API_KEY", "fake-primary")
-    monkeypatch.setenv("GROQ_API_KEY", "fake-backup")
+    monkeypatch.setattr(llm_service.settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(llm_service.settings, "LLM_API_KEY", "fake-key")
+    monkeypatch.setattr(llm_service.settings, "LLM_AUTO_MODELS", False)
+    monkeypatch.setattr(llm_service.settings, "LLM_MODEL", "")
+    monkeypatch.setattr(llm_service.settings, "LLM_FALLBACK_MODELS", "")
+    monkeypatch.setattr(llm_service.settings, "LLM_BASE_URL", "")
+    monkeypatch.setattr(llm_service, "_cooldown", {})
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
 
 
 @pytest.fixture
@@ -45,7 +50,12 @@ def test_accepts_valid_questions(mock_llm, questions, count):
     mock_llm.return_value = questions[:count]
     assert generate_questions(None, "PostgreSQL", "Backend Engineer") == questions[:count]
     mock_llm.assert_called_once()
-    assert mock_llm.call_args.kwargs["model"] == "gemini-3.1-flash-lite"
+    assert set(mock_llm.call_args.kwargs.keys()) == {"system"}
+
+
+def test_accepts_questions_wrapped_in_dict(mock_llm, questions):
+    mock_llm.return_value = {"questions": questions[:6]}
+    assert generate_questions(None, "PostgreSQL", "Backend Engineer") == questions[:6]
 
 
 @pytest.mark.parametrize("count", [5, 11])
@@ -86,40 +96,72 @@ def test_propagates_llm_failure(mock_llm):
     mock_llm.side_effect = llm_service.LLMError("Provider unavailable")
     with pytest.raises(llm_service.LLMError, match="Provider unavailable"):
         generate_questions(None, "PostgreSQL", "Backend Engineer")
-    assert [c.kwargs["provider"] for c in mock_llm.call_args_list] == ["gemini", "groq"]
+    assert mock_llm.call_count == 1
 
 
-@pytest.mark.parametrize("failure", ["timeout", "http", "json", "validation", "order"])
-def test_single_fallback(monkeypatch, questions, failure):
+def test_shared_service_groq_provider(monkeypatch, questions):
     rows = questions[:6]
-    urls = []
+    calls = []
 
     def post(url, *, headers, json, timeout):
-        urls.append(url)
-        assert timeout == 8
+        calls.append((url, headers, json, timeout))
         request = httpx.Request("POST", url)
-        if len(urls) == 1:
-            assert url.startswith("https://generativelanguage.googleapis.com/")
-            assert headers["x-goog-api-key"] == "fake-primary"
-            assert "Authorization" not in headers
-            if failure == "timeout":
-                raise httpx.ReadTimeout("slow")
-            if failure == "http":
-                return httpx.Response(429, request=request)
-            text = {"json": "{", "validation": "[]", "order": dumps(rows[::-1])}[failure]
-            data = {"candidates": [{"content": {"parts": [{"text": text}]}}]}
-        else:
-            assert url.startswith("https://api.groq.com/")
-            assert headers["Authorization"] == "Bearer fake-backup"
-            assert "x-goog-api-key" not in headers
-            assert json["model"] == "openai/gpt-oss-20b"
-            data = {"choices": [{"message": {"content": dumps({"questions": rows})}}]}
-        return httpx.Response(200, json=data, request=request)
+        assert url == "https://api.groq.com/openai/v1/chat/completions"
+        assert headers["Authorization"] == "Bearer fake-groq"
+        assert "x-goog-api-key" not in headers
+        assert json["model"] == "llama-3.3-70b-versatile"
+        return httpx.Response(
+            200,
+            json={"choices": [{"message": {"content": dumps({"questions": rows})}}]},
+            request=request,
+        )
 
     dumps = json.dumps
+    monkeypatch.setattr(llm_service.settings, "LLM_PROVIDER", "groq")
+    monkeypatch.setattr(llm_service.settings, "LLM_API_KEY", "fake-groq")
     monkeypatch.setattr(httpx, "post", post)
+
     assert generate_questions(None, "SQL", "Engineer") == rows
-    assert len(urls) == 2
+    assert len(calls) == 1
+
+
+def test_shared_service_gemini_provider(monkeypatch, questions):
+    rows = questions[:6]
+    calls = []
+
+    def post(url, *, headers, json, timeout):
+        calls.append((url, headers, json, timeout))
+        request = httpx.Request("POST", url)
+        assert url.startswith("https://generativelanguage.googleapis.com/v1beta/models/")
+        assert headers["x-goog-api-key"] == "fake-gemini"
+        assert "Authorization" not in headers
+        return httpx.Response(
+            200,
+            json={"candidates": [{"content": {"parts": [{"text": dumps({"questions": rows})}]}}]},
+            request=request,
+        )
+
+    dumps = json.dumps
+    monkeypatch.setattr(llm_service.settings, "LLM_PROVIDER", "gemini")
+    monkeypatch.setattr(llm_service.settings, "LLM_API_KEY", "fake-gemini")
+    monkeypatch.setattr(httpx, "post", post)
+
+    assert generate_questions(None, "SQL", "Engineer") == rows
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("provider", ["groq", "gemini"])
+def test_missing_api_key_raises_llm_error(monkeypatch, provider):
+    monkeypatch.setattr(llm_service.settings, "LLM_PROVIDER", provider)
+    monkeypatch.setattr(llm_service.settings, "LLM_API_KEY", "")
+    with pytest.raises(llm_service.LLMError, match="LLM is not configured"):
+        generate_questions(None, "SQL", "Engineer")
+
+
+def test_invalid_order_raises_llm_error(mock_llm, questions):
+    mock_llm.return_value = list(reversed(questions[:6]))
+    with pytest.raises(llm_service.LLMError, match="Invalid interview question order"):
+        generate_questions(None, "SQL", "Engineer")
 
 
 def test_default_json_keeps_parse_retry(monkeypatch):
