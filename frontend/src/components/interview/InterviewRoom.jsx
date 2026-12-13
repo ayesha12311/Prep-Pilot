@@ -907,19 +907,21 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
             {cameraActive && (
               <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
                 {isAnswering
-                  ? landmarksReady
-                    ? landmarkMetrics?.faceDetected
-                      ? `Tracking active (numerical only) • Eye contact ${landmarkMetrics.eyeContactPct}%${
-                          typeof landmarkMetrics.postureStability === 'number'
-                            ? ` • Posture ${landmarkMetrics.postureStability}%`
-                            : ''
-                        }${
-                          typeof landmarkMetrics.gestureFrequency === 'number'
-                            ? ` • Gestures ${landmarkMetrics.gestureFrequency}/min`
-                            : ''
-                        }`
-                      : 'Tracking active (numerical only) • Looking for face…'
-                    : 'Preparing browser landmark tracking…'
+                  ? landmarkMetrics?.detectorFailed
+                    ? 'Landmark tracking unavailable • Audio-only mode continues'
+                    : landmarksReady
+                      ? landmarkMetrics?.faceDetected
+                        ? `Tracking active (numerical only) • Eye contact ${landmarkMetrics.eyeContactPct}%${
+                            typeof landmarkMetrics.postureStability === 'number'
+                              ? ` • Posture ${landmarkMetrics.postureStability}%`
+                              : ''
+                          }${
+                            typeof landmarkMetrics.gestureFrequency === 'number'
+                              ? ` • Gestures ${landmarkMetrics.gestureFrequency}/min`
+                              : ''
+                          }`
+                        : 'Tracking active (numerical only) • Looking for face…'
+                      : 'Preparing browser landmark tracking…'
                   : 'Tracking paused until your turn to answer'}
                 {landmarksError ? ` (${landmarksError})` : ''}
               </p>

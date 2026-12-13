@@ -478,6 +478,18 @@ export function useLandmarks(videoRef) {
       if (isMountedRef.current && detectionEpochRef.current === myEpoch) {
         setError('Face landmark detection could not be started. Audio-only mode still works.');
         setIsReady(false);
+        setLandmarks(null);
+        setMetrics({
+          faceDetected: false,
+          detectorFailed: true,
+          landmarkCount: 0,
+          eyeContactPct: null,
+          headStability: null,
+          postureStability: null,
+          gestureFrequency: null,
+          handsDetected: 0,
+          timestampMs: Math.round(performance.now()),
+        });
       }
       return false;
     }

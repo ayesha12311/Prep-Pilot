@@ -478,3 +478,16 @@ it('still sends the snapshot when the interview is ended during transcription', 
   await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   expect(submit.mock.calls[0][1].landmarks.metrics.eyeContactPct).toBe(91);
 });
+
+it('shows audio-only status when landmark detector failure occurs', async () => {
+  const tracking = mockFaceTracking();
+  tracking.isReady = false;
+  tracking.metrics = { faceDetected: false, detectorFailed: true, eyeContactPct: null };
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 34, question_text: 'Status?' }]);
+
+  render(<InterviewRoom sessionId={42} interviewId={34} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+
+  expect(await screen.findByText(/Landmark tracking unavailable • Audio-only mode continues/)).toBeTruthy();
+});

@@ -497,4 +497,28 @@ describe('useLandmarks', () => {
     expect(result.current.metrics.eyeContactPct).toBe(0);
     unmount();
   });
+
+  it('emits detectorFailed: true and eyeContactPct: null when detector initialization fails', async () => {
+    FilesetResolver.forVisionTasks.mockRejectedValueOnce(new Error('WASM load failed'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const videoRef = { current: video };
+    const { result } = renderHook(() => useLandmarks(videoRef));
+
+    await act(async () => {
+      const ok = await result.current.startDetection();
+      expect(ok).toBe(false);
+    });
+
+    expect(result.current.isReady).toBe(false);
+    expect(result.current.landmarks).toBeNull();
+    expect(result.current.metrics).toMatchObject({
+      faceDetected: false,
+      detectorFailed: true,
+      landmarkCount: 0,
+      eyeContactPct: null,
+    });
+    expect(result.current.error).toContain('Audio-only mode still works');
+
+    warnSpy.mockRestore();
+  });
 });
