@@ -11,13 +11,16 @@ Coordinates:
 from __future__ import annotations
 
 import asyncio
+from contextlib import asynccontextmanager
 import inspect
 import json
 import logging
 import os
 import tempfile
+import threading
+import time
 from datetime import datetime
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 from fastapi import BackgroundTasks, UploadFile, status
 from sqlalchemy.exc import SQLAlchemyError
@@ -41,6 +44,168 @@ logger = logging.getLogger(__name__)
 
 MAX_AUDIO_SIZE = 10 * 1024 * 1024  # 10 MB, matching /transcribe
 ALLOWED_AUDIO_TYPES = {"audio/webm", "video/webm"}
+
+_sync_lock = threading.Lock()
+
+
+class _PendingEvaluation:
+    """Thread- and loop-safe completion handle for one scheduled evaluation turn."""
+
+    def __init__(self, interview_id: int) -> None:
+        self.interview_id = interview_id
+        self.created_at = time.monotonic()
+        self.done_event = threading.Event()
+        self._removed = False
+        try:
+            self.loop: Optional[asyncio.AbstractEventLoop] = asyncio.get_running_loop()
+            self.async_event: Optional[asyncio.Event] = asyncio.Event()
+        except RuntimeError:
+            self.loop = None
+            self.async_event = None
+
+    def mark_done(self) -> None:
+        with _sync_lock:
+            self.done_event.set()
+            if not self._removed:
+                self._removed = True
+                pending = _pending_evaluations.get(self.interview_id)
+                if pending is not None:
+                    pending.discard(self)
+                    if not pending:
+                        _pending_evaluations.pop(self.interview_id, None)
+        if self.loop is not None and self.async_event is not None:
+            try:
+                self.loop.call_soon_threadsafe(self.async_event.set)
+            except RuntimeError:
+                pass
+
+    async def wait(self, timeout: float) -> bool:
+        if self.done_event.is_set():
+            return True
+        if timeout <= 0:
+            return self.done_event.is_set()
+        current_loop = asyncio.get_running_loop()
+        if self.async_event is not None and self.loop is current_loop:
+            try:
+                await asyncio.wait_for(self.async_event.wait(), timeout=timeout)
+                return True
+            except asyncio.TimeoutError:
+                return self.done_event.is_set()
+        return await asyncio.to_thread(self.done_event.wait, timeout)
+
+
+class _FinishLockEntry:
+    """Ref-counted per-(loop, interview) lock to serialize concurrent /finish calls."""
+
+    def __init__(self) -> None:
+        self.lock = asyncio.Lock()
+        self.waiters = 0
+
+
+_pending_evaluations: Dict[int, Set[_PendingEvaluation]] = {}
+_finish_locks: Dict[Tuple[int, int], _FinishLockEntry] = {}
+
+
+def _stale_evaluation_ttl_seconds() -> float:
+    return max(60.0, float(settings.INTERVIEW_EVALUATOR_TIMEOUT_SECONDS) * 3.0)
+
+
+def _purge_stale_evaluations_locked(now: float) -> None:
+    ttl = _stale_evaluation_ttl_seconds()
+    for interview_id in list(_pending_evaluations.keys()):
+        entries = _pending_evaluations[interview_id]
+        stale = [entry for entry in entries if (now - entry.created_at) >= ttl]
+        for entry in stale:
+            entry._removed = True
+            entries.discard(entry)
+        if not entries:
+            _pending_evaluations.pop(interview_id, None)
+
+
+def register_pending_evaluation(interview_id: int) -> _PendingEvaluation:
+    """Register an in-flight background evaluation handle before scheduling it."""
+    entry = _PendingEvaluation(interview_id)
+    with _sync_lock:
+        _purge_stale_evaluations_locked(entry.created_at)
+        _pending_evaluations.setdefault(interview_id, set()).add(entry)
+    return entry
+
+
+def pending_evaluation_count(interview_id: Optional[int] = None) -> int:
+    """Return active pending evaluation count (for an interview or globally)."""
+    with _sync_lock:
+        _purge_stale_evaluations_locked(time.monotonic())
+        if interview_id is not None:
+            return len(_pending_evaluations.get(interview_id, ()))
+        return sum(len(entries) for entries in _pending_evaluations.values())
+
+
+def clear_pending_evaluations(interview_id: Optional[int] = None) -> None:
+    """Remove pending evaluation handles (useful when tests construct unexecuted BackgroundTasks)."""
+    with _sync_lock:
+        if interview_id is not None:
+            entries = _pending_evaluations.pop(interview_id, set())
+            for entry in entries:
+                entry._removed = True
+        else:
+            for entries in _pending_evaluations.values():
+                for entry in entries:
+                    entry._removed = True
+            _pending_evaluations.clear()
+
+
+async def wait_for_interview_evaluations(
+    interview_id: int,
+    timeout_seconds: Optional[float] = None,
+) -> bool:
+    """Wait until all in-flight background evaluations for an interview commit or time out."""
+    max_wait = (
+        float(timeout_seconds)
+        if timeout_seconds is not None
+        else float(settings.INTERVIEW_EVALUATOR_TIMEOUT_SECONDS) + 2.0
+    )
+    deadline = time.monotonic() + max(0.0, max_wait)
+
+    while True:
+        now = time.monotonic()
+        with _sync_lock:
+            _purge_stale_evaluations_locked(now)
+            batch = list(_pending_evaluations.get(interview_id, ()))
+        if not batch:
+            return True
+
+        remaining = deadline - now
+        if remaining <= 0:
+            logger.warning(
+                "Timed out waiting %.2fs for %d pending background evaluation(s) on interview %s.",
+                max_wait,
+                len(batch),
+                interview_id,
+            )
+            return False
+
+        await asyncio.gather(*(entry.wait(remaining) for entry in batch), return_exceptions=True)
+
+
+@asynccontextmanager
+async def interview_finish_lock(interview_id: int):
+    """Serialize report generation per interview within the active event loop."""
+    loop_key = (id(asyncio.get_running_loop()), interview_id)
+    with _sync_lock:
+        entry = _finish_locks.get(loop_key)
+        if entry is None:
+            entry = _FinishLockEntry()
+            _finish_locks[loop_key] = entry
+        entry.waiters += 1
+
+    try:
+        async with entry.lock:
+            yield
+    finally:
+        with _sync_lock:
+            entry.waiters -= 1
+            if entry.waiters <= 0:
+                _finish_locks.pop(loop_key, None)
 
 
 class OrchestratorError(Exception):
@@ -283,6 +448,7 @@ async def run_background_evaluations(
     evaluate_speech_fn: Callable[[str, str], Any] = default_evaluate_speech,
     evaluate_visual_fn: Callable[[Dict[str, Any]], Any] = default_evaluate_visual,
     timeout_seconds: Optional[float] = None,
+    pending_eval: Optional[_PendingEvaluation] = None,
 ) -> None:
     """Run applicable evaluators concurrently with timeouts and persist results."""
     timeout = float(
@@ -291,95 +457,99 @@ async def run_background_evaluations(
         else settings.INTERVIEW_EVALUATOR_TIMEOUT_SECONDS
     )
 
-    speech_worker_started = False
     try:
-        async def _noop() -> None:
-            return None
+        speech_worker_started = False
+        try:
+            async def _noop() -> None:
+                return None
 
-        speech_coro: Any
-        if temp_audio_path:
-            if inspect.iscoroutinefunction(evaluate_speech_fn):
-                async def _async_speech_and_cleanup() -> Any:
-                    try:
-                        return await evaluate_speech_fn(temp_audio_path, transcript)
-                    finally:
-                        _safe_remove_file(temp_audio_path)
+            speech_coro: Any
+            if temp_audio_path:
+                if inspect.iscoroutinefunction(evaluate_speech_fn):
+                    async def _async_speech_and_cleanup() -> Any:
+                        try:
+                            return await evaluate_speech_fn(temp_audio_path, transcript)
+                        finally:
+                            _safe_remove_file(temp_audio_path)
 
-                async def _run_async_speech_with_timeout() -> Any:
-                    task = asyncio.create_task(_async_speech_and_cleanup())
-                    task.add_done_callback(lambda t: _consume_late_task_exception(t, "speech"))
-                    try:
-                        return await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
-                    except asyncio.TimeoutError:
-                        logger.warning("Evaluator 'speech' timed out after %.2fs; storing None.", timeout)
-                        return None
-                    except Exception as exc:
-                        logger.warning("Evaluator 'speech' raised error (%s); storing None.", exc)
-                        return None
+                    async def _run_async_speech_with_timeout() -> Any:
+                        task = asyncio.create_task(_async_speech_and_cleanup())
+                        task.add_done_callback(lambda t: _consume_late_task_exception(t, "speech"))
+                        try:
+                            return await asyncio.wait_for(asyncio.shield(task), timeout=timeout)
+                        except asyncio.TimeoutError:
+                            logger.warning("Evaluator 'speech' timed out after %.2fs; storing None.", timeout)
+                            return None
+                        except Exception as exc:
+                            logger.warning("Evaluator 'speech' raised error (%s); storing None.", exc)
+                            return None
 
-                speech_worker_started = True
-                speech_coro = _run_async_speech_with_timeout()
+                    speech_worker_started = True
+                    speech_coro = _run_async_speech_with_timeout()
+                else:
+                    speech_worker_started = True
+                    speech_coro = _run_with_timeout(
+                        _run_speech_and_cleanup,
+                        (evaluate_speech_fn, temp_audio_path, transcript),
+                        timeout,
+                        "speech",
+                    )
             else:
-                speech_worker_started = True
-                speech_coro = _run_with_timeout(
-                    _run_speech_and_cleanup,
-                    (evaluate_speech_fn, temp_audio_path, transcript),
+                speech_coro = _noop()
+
+            visual_coro = (
+                _run_with_timeout(evaluate_visual_fn, (landmark_dict,), timeout, "visual")
+                if (camera_opt_in and landmark_dict is not None)
+                else _noop()
+            )
+
+            content_res, comm_res, speech_res, visual_res = await asyncio.gather(
+                _run_with_timeout(
+                    evaluate_content_fn,
+                    (question_text, transcript, expected_points),
                     timeout,
-                    "speech",
-                )
-        else:
-            speech_coro = _noop()
+                    "content",
+                ),
+                _run_with_timeout(
+                    evaluate_communication_fn,
+                    (transcript,),
+                    timeout,
+                    "communication",
+                ),
+                speech_coro,
+                visual_coro,
+                return_exceptions=True,
+            )
+        finally:
+            if temp_audio_path and not speech_worker_started:
+                _safe_remove_file(temp_audio_path)
 
-        visual_coro = (
-            _run_with_timeout(evaluate_visual_fn, (landmark_dict,), timeout, "visual")
-            if (camera_opt_in and landmark_dict is not None)
-            else _noop()
-        )
+        content_dict = content_res if isinstance(content_res, dict) else {}
+        comm_dict = comm_res if isinstance(comm_res, dict) else {}
+        speech_dict = speech_res if isinstance(speech_res, dict) else None
+        visual_dict = visual_res if (camera_opt_in and isinstance(visual_res, dict)) else None
 
-        content_res, comm_res, speech_res, visual_res = await asyncio.gather(
-            _run_with_timeout(
-                evaluate_content_fn,
-                (question_text, transcript, expected_points),
-                timeout,
-                "content",
-            ),
-            _run_with_timeout(
-                evaluate_communication_fn,
-                (transcript,),
-                timeout,
-                "communication",
-            ),
-            speech_coro,
-            visual_coro,
-            return_exceptions=True,
-        )
+        bg_db = session_factory()
+        try:
+            answer_row = bg_db.query(InterviewAnswer).filter(InterviewAnswer.id == answer_id).first()
+            if not answer_row:
+                logger.warning("Background evaluation could not find InterviewAnswer %s", answer_id)
+                return
+            answer_row.content_score = content_dict.get("score")
+            answer_row.content_reasoning = content_dict.get("reasoning")
+            answer_row.comm_score = comm_dict.get("score")
+            answer_row.comm_notes = comm_dict.get("notes")
+            answer_row.speech_json = speech_dict
+            answer_row.visual_json = visual_dict
+            bg_db.commit()
+        except SQLAlchemyError:
+            bg_db.rollback()
+            logger.exception("Failed to persist background evaluator scores for answer %s", answer_id)
+        finally:
+            bg_db.close()
     finally:
-        if temp_audio_path and not speech_worker_started:
-            _safe_remove_file(temp_audio_path)
-
-    content_dict = content_res if isinstance(content_res, dict) else {}
-    comm_dict = comm_res if isinstance(comm_res, dict) else {}
-    speech_dict = speech_res if isinstance(speech_res, dict) else None
-    visual_dict = visual_res if (camera_opt_in and isinstance(visual_res, dict)) else None
-
-    bg_db = session_factory()
-    try:
-        answer_row = bg_db.query(InterviewAnswer).filter(InterviewAnswer.id == answer_id).first()
-        if not answer_row:
-            logger.warning("Background evaluation could not find InterviewAnswer %s", answer_id)
-            return
-        answer_row.content_score = content_dict.get("score")
-        answer_row.content_reasoning = content_dict.get("reasoning")
-        answer_row.comm_score = comm_dict.get("score")
-        answer_row.comm_notes = comm_dict.get("notes")
-        answer_row.speech_json = speech_dict
-        answer_row.visual_json = visual_dict
-        bg_db.commit()
-    except SQLAlchemyError:
-        bg_db.rollback()
-        logger.exception("Failed to persist background evaluator scores for answer %s", answer_id)
-    finally:
-        bg_db.close()
+        if pending_eval is not None:
+            pending_eval.mark_done()
 
 
 async def process_interview_answer(
@@ -559,21 +729,27 @@ async def process_interview_answer(
         session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db.get_bind())
         landmark_dict = _parse_landmarks(landmarks, bool(interview.camera_opt_in))
 
-        background_tasks.add_task(
-            run_background_evaluations,
-            answer_record.id,
-            question.question_text,
-            question.expected_points or [],
-            final_text,
-            temp_path,
-            landmark_dict,
-            bool(interview.camera_opt_in),
-            session_factory,
-            evaluate_content_fn=evaluate_content_fn,
-            evaluate_communication_fn=evaluate_communication_fn,
-            evaluate_speech_fn=evaluate_speech_fn,
-            evaluate_visual_fn=evaluate_visual_fn,
-        )
+        pending_eval = register_pending_evaluation(interview.id)
+        try:
+            background_tasks.add_task(
+                run_background_evaluations,
+                answer_record.id,
+                question.question_text,
+                question.expected_points or [],
+                final_text,
+                temp_path,
+                landmark_dict,
+                bool(interview.camera_opt_in),
+                session_factory,
+                evaluate_content_fn=evaluate_content_fn,
+                evaluate_communication_fn=evaluate_communication_fn,
+                evaluate_speech_fn=evaluate_speech_fn,
+                evaluate_visual_fn=evaluate_visual_fn,
+                pending_eval=pending_eval,
+            )
+        except Exception:
+            pending_eval.mark_done()
+            raise
         audio_handed_off = True
 
         return AnswerSubmitResponse(

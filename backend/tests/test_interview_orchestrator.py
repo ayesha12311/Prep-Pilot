@@ -613,26 +613,372 @@ async def test_orchestrator_returns_before_slow_evaluators_finish(db_session):
         return {"score": 8.0, "reasoning": "ok"}
 
     start = time.monotonic()
-    resp = await interview_orchestrator.process_interview_answer(
-        interview=interview,
-        question_id=q0.id,
-        answer_text="My fast answer",
-        landmarks=None,
-        audio=None,
-        db=db_session,
-        background_tasks=bg_tasks,
-        decide_next_fn=lambda q, a, h, c, d: {
-            "action": "next",
-            "probe_type": None,
-            "ack": "Great.",
-            "spoken_text": "Next question.",
-        },
-        evaluate_content_fn=slow_eval,
-        evaluate_communication_fn=lambda a: {"score": 8.0, "notes": "Clear"},
-    )
-    elapsed = time.monotonic() - start
+    try:
+        resp = await interview_orchestrator.process_interview_answer(
+            interview=interview,
+            question_id=q0.id,
+            answer_text="My fast answer",
+            landmarks=None,
+            audio=None,
+            db=db_session,
+            background_tasks=bg_tasks,
+            decide_next_fn=lambda q, a, h, c, d: {
+                "action": "next",
+                "probe_type": None,
+                "ack": "Great.",
+                "spoken_text": "Next question.",
+            },
+            evaluate_content_fn=slow_eval,
+            evaluate_communication_fn=lambda a: {"score": 8.0, "notes": "Clear"},
+        )
+        elapsed = time.monotonic() - start
 
-    assert resp.action.value == "next"
-    assert elapsed < 0.15
-    assert eval_ran == []
-    assert len(bg_tasks.tasks) == 1
+        assert resp.action.value == "next"
+        assert elapsed < 0.15
+        assert eval_ran == []
+        assert len(bg_tasks.tasks) == 1
+        assert interview_orchestrator.pending_evaluation_count(interview.id) == 1
+    finally:
+        interview_orchestrator.clear_pending_evaluations(interview.id)
+
+
+@pytest.mark.anyio
+async def test_finish_waits_for_final_evaluator_taking_over_600ms(client, db_session, monkeypatch):
+    import httpx
+    from app.main import app
+    from app.models.interview_report import InterviewReport
+
+    interview = _create_interview(db_session, num_questions=1)
+    q0 = interview.questions[0]
+    ans = InterviewAnswer(interview_id=interview.id, question_id=q0.id, transcript="Final answer.")
+    db_session.add(ans)
+    db_session.commit()
+    db_session.refresh(ans)
+
+    eval_started = asyncio.Event()
+    eval_finished = asyncio.Event()
+
+    async def slow_content(q, a, expected):
+        eval_started.set()
+        await asyncio.sleep(0.75)
+        eval_finished.set()
+        return {"score": 8.4, "reasoning": "Thorough explanation after >600ms."}
+
+    async def fast_comm(a):
+        return {"score": 9.0, "notes": "Concise and clear."}
+
+    monkeypatch.setattr(
+        llm_service,
+        "generate_json",
+        Mock(return_value={
+            "strengths": ["Clear final answer"],
+            "weaknesses": [],
+            "advice": "Keep it up.",
+        }),
+    )
+
+    pending_eval = interview_orchestrator.register_pending_evaluation(interview.id)
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+    bg_task = asyncio.create_task(
+        interview_orchestrator.run_background_evaluations(
+            ans.id,
+            q0.question_text,
+            q0.expected_points or [],
+            "Final answer.",
+            None,
+            None,
+            False,
+            session_factory,
+            evaluate_content_fn=slow_content,
+            evaluate_communication_fn=fast_comm,
+            pending_eval=pending_eval,
+        )
+    )
+
+    try:
+        await asyncio.wait_for(eval_started.wait(), timeout=2.0)
+        assert not eval_finished.is_set()
+
+        headers = {"Authorization": client.headers["Authorization"]}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=headers,
+        ) as async_client:
+            finish_resp = await async_client.post(f"{BASE}/{interview.id}/finish")
+            assert finish_resp.status_code == 200
+            assert eval_finished.is_set()
+            body = finish_resp.json()
+            assert body["overall_score"] == 8.7
+
+            report_resp = await async_client.get(f"/api/v1/interview/report/{interview.session_id}")
+            assert report_resp.status_code == 200
+            report_body = report_resp.json()
+            assert report_body["overall_score"] == 8.7
+            assert report_body["per_question"][0]["content_score"] == 8.4
+            assert report_body["per_question"][0]["comm_score"] == 9.0
+
+        assert db_session.query(InterviewReport).filter_by(interview_id=interview.id).count() == 1
+        assert interview_orchestrator.pending_evaluation_count(interview.id) == 0
+    finally:
+        await asyncio.gather(bg_task, return_exceptions=True)
+        interview_orchestrator.clear_pending_evaluations(interview.id)
+
+
+@pytest.mark.anyio
+async def test_finish_waits_for_staggered_evaluators_and_cleans_audio(client, db_session, tmp_path, monkeypatch):
+    import httpx
+    from app.main import app
+
+    interview = _create_interview(db_session, camera_opt_in=True, num_questions=1)
+    q0 = interview.questions[0]
+    ans = InterviewAnswer(interview_id=interview.id, question_id=q0.id, transcript="Staggered turn.")
+    db_session.add(ans)
+    db_session.commit()
+    db_session.refresh(ans)
+
+    audio_file = tmp_path / "staggered_turn.webm"
+    audio_file.write_bytes(b"webm-audio-data")
+
+    completion_order = []
+
+    async def staggered_visual(lm):
+        await asyncio.sleep(0.05)
+        completion_order.append("visual")
+        return {"score": 9.0, "eye_contact_pct": 90.0, "posture_stability": None, "gesture_frequency": None}
+
+    async def staggered_content(q, a, expected):
+        await asyncio.sleep(0.20)
+        completion_order.append("content")
+        return {"score": 7.0, "reasoning": "Solid."}
+
+    async def staggered_comm(a):
+        await asyncio.sleep(0.45)
+        completion_order.append("communication")
+        return {"score": 8.0, "notes": "Well structured."}
+
+    async def staggered_speech(path, transcript):
+        assert Path(path).read_bytes() == b"webm-audio-data"
+        await asyncio.sleep(0.75)
+        completion_order.append("speech")
+        return {"score": 6.0, "wpm": 125.0, "filler_count": 1, "pitch_variation": 18.0}
+
+    monkeypatch.setattr(
+        llm_service,
+        "generate_json",
+        Mock(return_value={"strengths": ["Clear"], "weaknesses": [], "advice": "Good job."}),
+    )
+
+    pending_eval = interview_orchestrator.register_pending_evaluation(interview.id)
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+    bg_task = asyncio.create_task(
+        interview_orchestrator.run_background_evaluations(
+            ans.id,
+            q0.question_text,
+            [],
+            "Staggered turn.",
+            str(audio_file),
+            {"opted_in": True},
+            True,
+            session_factory,
+            evaluate_content_fn=staggered_content,
+            evaluate_communication_fn=staggered_comm,
+            evaluate_speech_fn=staggered_speech,
+            evaluate_visual_fn=staggered_visual,
+            pending_eval=pending_eval,
+        )
+    )
+
+    try:
+        await asyncio.sleep(0.02)
+        headers = {"Authorization": client.headers["Authorization"]}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=headers,
+        ) as async_client:
+            finish_resp = await async_client.post(f"{BASE}/{interview.id}/finish")
+            assert finish_resp.status_code == 200
+            assert completion_order == ["visual", "content", "communication", "speech"]
+            assert not audio_file.exists()
+
+            report_resp = await async_client.get(f"/api/v1/interview/report/{interview.session_id}")
+            assert report_resp.status_code == 200
+            report = report_resp.json()
+            assert report["overall_score"] == 7.5
+            assert report["speech_score"] == 6.0
+            assert report["visual_score"] == 9.0
+            assert report["per_question"][0]["content_score"] == 7.0
+            assert report["per_question"][0]["comm_score"] == 8.0
+    finally:
+        await asyncio.gather(bg_task, return_exceptions=True)
+        interview_orchestrator.clear_pending_evaluations(interview.id)
+
+
+@pytest.mark.anyio
+async def test_finish_handles_evaluator_timeout_and_exception_without_blocking(client, db_session, tmp_path, monkeypatch):
+    import httpx
+    from app.main import app
+
+    interview = _create_interview(db_session, num_questions=1)
+    q0 = interview.questions[0]
+    ans = InterviewAnswer(interview_id=interview.id, question_id=q0.id, transcript="Partial failure answer.")
+    db_session.add(ans)
+    db_session.commit()
+    db_session.refresh(ans)
+
+    audio_file = tmp_path / "timeout_turn.webm"
+    audio_file.write_bytes(b"slow-speech")
+    speech_started = threading.Event()
+    allow_speech_exit = threading.Event()
+
+    def timed_out_speech(path, transcript):
+        speech_started.set()
+        assert allow_speech_exit.wait(timeout=2.0)
+        assert Path(path).read_bytes() == b"slow-speech"
+        return {"score": 7.2, "wpm": 118.0, "filler_count": 0, "pitch_variation": 14.0}
+
+    def failing_content(q, a, expected):
+        raise RuntimeError("Simulated LLM outage")
+
+    async def ok_comm(a):
+        await asyncio.sleep(0.05)
+        return {"score": 8.6, "notes": "Clear delivery despite partial failure."}
+
+    monkeypatch.setattr(
+        llm_service,
+        "generate_json",
+        Mock(return_value={"strengths": ["Clear"], "weaknesses": [], "advice": "Solid."}),
+    )
+
+    pending_eval = interview_orchestrator.register_pending_evaluation(interview.id)
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+    bg_task = asyncio.create_task(
+        interview_orchestrator.run_background_evaluations(
+            ans.id,
+            q0.question_text,
+            [],
+            "Partial failure answer.",
+            str(audio_file),
+            None,
+            False,
+            session_factory,
+            evaluate_content_fn=failing_content,
+            evaluate_communication_fn=ok_comm,
+            evaluate_speech_fn=timed_out_speech,
+            timeout_seconds=0.15,
+            pending_eval=pending_eval,
+        )
+    )
+
+    try:
+        await asyncio.to_thread(speech_started.wait, 1.0)
+        headers = {"Authorization": client.headers["Authorization"]}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=headers,
+        ) as async_client:
+            finish_resp = await async_client.post(f"{BASE}/{interview.id}/finish")
+            assert finish_resp.status_code == 200
+            assert finish_resp.json()["overall_score"] == 8.6
+
+            report_resp = await async_client.get(f"/api/v1/interview/report/{interview.session_id}")
+            assert report_resp.status_code == 200
+            report = report_resp.json()
+            assert report["speech_score"] is None
+            assert report["per_question"][0]["content_score"] is None
+            assert report["per_question"][0]["comm_score"] == 8.6
+
+        # Temp audio remained intact while speech worker was still running; clean up after unblock.
+        assert audio_file.exists()
+        allow_speech_exit.set()
+        for _ in range(40):
+            if not audio_file.exists():
+                break
+            await asyncio.sleep(0.025)
+        assert not audio_file.exists()
+    finally:
+        allow_speech_exit.set()
+        await asyncio.gather(bg_task, return_exceptions=True)
+        interview_orchestrator.clear_pending_evaluations(interview.id)
+
+
+@pytest.mark.anyio
+async def test_concurrent_and_repeated_finish_requests_produce_single_consistent_report(client, db_session, monkeypatch):
+    import httpx
+    from app.main import app
+    from app.models.interview_report import InterviewReport
+
+    interview = _create_interview(db_session, num_questions=1)
+    q0 = interview.questions[0]
+    ans = InterviewAnswer(interview_id=interview.id, question_id=q0.id, transcript="Concurrent finish test.")
+    db_session.add(ans)
+    db_session.commit()
+    db_session.refresh(ans)
+
+    report_calls = 0
+    original_generate_report = interview_routes.generate_report
+
+    def spy_generate_report(per_question_results):
+        nonlocal report_calls
+        report_calls += 1
+        return original_generate_report(per_question_results)
+
+    monkeypatch.setattr(interview_routes, "generate_report", spy_generate_report)
+    monkeypatch.setattr(
+        llm_service,
+        "generate_json",
+        Mock(return_value={"strengths": ["Good"], "weaknesses": [], "advice": "Continue practicing."}),
+    )
+
+    async def delayed_content(q, a, expected):
+        await asyncio.sleep(0.35)
+        return {"score": 8.0, "reasoning": "Good answer."}
+
+    async def delayed_comm(a):
+        await asyncio.sleep(0.35)
+        return {"score": 8.0, "notes": "Clear."}
+
+    pending_eval = interview_orchestrator.register_pending_evaluation(interview.id)
+    session_factory = sessionmaker(autocommit=False, autoflush=False, bind=db_session.get_bind())
+    bg_task = asyncio.create_task(
+        interview_orchestrator.run_background_evaluations(
+            ans.id,
+            q0.question_text,
+            [],
+            "Concurrent finish test.",
+            None,
+            None,
+            False,
+            session_factory,
+            evaluate_content_fn=delayed_content,
+            evaluate_communication_fn=delayed_comm,
+            pending_eval=pending_eval,
+        )
+    )
+
+    try:
+        await asyncio.sleep(0.02)
+        headers = {"Authorization": client.headers["Authorization"]}
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://testserver",
+            headers=headers,
+        ) as async_client:
+            r1, r2 = await asyncio.gather(
+                async_client.post(f"{BASE}/{interview.id}/finish"),
+                async_client.post(f"{BASE}/{interview.id}/finish"),
+            )
+            r3 = await async_client.post(f"{BASE}/{interview.id}/finish")
+
+        assert r1.status_code == 200 and r2.status_code == 200 and r3.status_code == 200
+        b1, b2, b3 = r1.json(), r2.json(), r3.json()
+        assert b1["report_id"] == b2["report_id"] == b3["report_id"]
+        assert b1["overall_score"] == b2["overall_score"] == b3["overall_score"] == 8.0
+        assert report_calls == 1
+        assert db_session.query(InterviewReport).filter_by(interview_id=interview.id).count() == 1
+        assert interview_orchestrator.pending_evaluation_count(interview.id) == 0
+    finally:
+        await asyncio.gather(bg_task, return_exceptions=True)
+        interview_orchestrator.clear_pending_evaluations(interview.id)
