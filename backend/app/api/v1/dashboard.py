@@ -9,9 +9,8 @@ from app.models.aptitude_result import AptitudeResult
 from app.services.interview_reports import report_response, select_attempt
 from app.services.readiness_service import ReadinessService
 from app.schemas.dashboard import OverallReadinessResponse, AptitudePracticeSummary
-from app.schemas.resume import ResumeReportResponse
 from app.schemas.aptitude import AptitudeResultResponse
-from app.api.v1.resume import is_report_valid_for_profile
+from app.api.v1.resume import is_report_valid_for_profile, current_resume_report
 from app.services import practice_service
 from app.services.recommendation_service import analyze_section_scores
 
@@ -59,19 +58,21 @@ def get_dashboard(session_id: int, _owned: CandidateSession = Depends(get_owned_
     if has_resume:
         existing_report = db.query(ResumeReport).filter(ResumeReport.session_id == session_id).first()
         if existing_report and is_report_valid_for_profile(existing_report, profile):
-            resume_db = existing_report
+            # Only count a saved analysis the resume endpoint can display.
+            if (existing_report.analysis_metadata or {}).get("scoring_version") == 2:
+                resume_db = existing_report
         elif existing_report:
             db.delete(existing_report)
             db.commit()
     aptitude_db = db.query(AptitudeResult).filter(AptitudeResult.session_id == session_id).order_by(AptitudeResult.completed_at.desc()).first()
     _, interview_db = select_attempt(db, session_id)
 
-    resume_report = ResumeReportResponse.model_validate(resume_db) if resume_db else None
+    resume_report = current_resume_report(resume_db, profile) if resume_db else None
     aptitude_report = AptitudeResultResponse.model_validate(aptitude_db) if aptitude_db else None
     interview_report = report_response(interview_db) if interview_db else None
 
-    ats_score = resume_report.ats_score if resume_report else 0.0
-    aptitude_score = aptitude_report.total_score if aptitude_report else 0.0
+    ats_score = resume_report.ats_score if resume_report else None
+    aptitude_score = aptitude_report.total_score if aptitude_report else None
     interview_score = interview_report.total_score if interview_report else None
 
     readiness = ReadinessService.calculate_overall_readiness(

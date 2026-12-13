@@ -10,7 +10,6 @@ import {
   FileText,
   BrainCircuit,
   Mic,
-  Briefcase,
   Search,
   Sparkles,
   Bell,
@@ -89,6 +88,10 @@ export default function AppLayout() {
   const navigate = useNavigate();
   const { user, logout, sessionId } = useAuth();
   const dashboard = useDashboard(sessionId, location.key);
+  const { resume_report, aptitude_report, interview_report } = dashboard.data ?? {};
+  const completed = [resume_report?.ats_score, aptitude_report?.total_score, interview_report?.total_score]
+    .filter(Number.isFinite).length;
+  const readiness = completed && dashboard.score != null ? Math.round(dashboard.score) : null;
   const { isDark, toggleTheme } = useTheme();
 
   const isReport = /^\/interview\/report(?:\/|$)/.test(location.pathname);
@@ -120,7 +123,7 @@ export default function AppLayout() {
 
   return (
     <div
-      className={`min-h-screen flex flex-col font-sans transition-colors duration-200 ${
+      className={`${view === 'resume' ? 'resume-shell' : ''} min-h-screen flex flex-col font-sans transition-colors duration-200 ${
         isDark
           ? 'bg-[#0a0d14] text-slate-100 selection:bg-cyan-500/30 selection:text-cyan-200'
           : 'bg-[#f8fafc] text-slate-900 selection:bg-indigo-500/20 selection:text-indigo-900'
@@ -155,7 +158,7 @@ export default function AppLayout() {
                       isDark ? 'text-white' : 'text-slate-900'
                     }`}
                   >
-                    Prep-Pilot <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-500 border border-cyan-500/30">AI</span>
+                    Prep-Pilot <span className="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-500 border border-cyan-500/30">AI</span>
                   </span>
                   <p className={`text-[10px] font-medium ${isDark ? 'text-slate-500' : 'text-slate-500'}`}>
                     Placement Copilot
@@ -232,11 +235,6 @@ export default function AppLayout() {
                   }`} />
                   <span>Profile Setup</span>
                 </div>
-                <span className={`text-[10px] px-1.5 py-0.5 rounded border ${
-                  isDark ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-600 border-slate-200'
-                }`}>
-                  Shared JD
-                </span>
               </button>
 
               {/* Resume Analysis */}
@@ -319,45 +317,34 @@ export default function AppLayout() {
                 </div>
               </button>
 
-              {/* Career Roadmap */}
-              <button
-                onClick={() => handleNav('setup')}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                  isDark
-                    ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Briefcase className="w-4 h-4 text-amber-500" />
-                  <span>Target Role & JD</span>
-                </div>
-              </button>
             </nav>
           </div>
 
           {/* Bottom Readiness Meter */}
           <div className="p-4 border-t border-slate-800/60">
-            <div className={`p-3.5 rounded-2xl border transition-all ${
+            <div className={`readiness p-3.5 rounded-2xl border transition-all ${
               isDark
                 ? 'bg-gradient-to-b from-[#131929] to-[#0a0d14] border-slate-800 text-slate-300'
                 : 'bg-gradient-to-b from-indigo-50/50 to-white border-slate-200 text-slate-700'
             }`}>
               <div className="flex items-center justify-between text-xs font-semibold mb-2">
                 <span className="flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-cyan-400" /> Placement Readiness
+                  {view === 'resume' ? 'Placement readiness' : <><Zap className="w-3.5 h-3.5 text-cyan-400" /> Placement Readiness</>}
                 </span>
-                {dashboard.score != null && (
-                  <span className="font-mono text-cyan-400 font-bold">{dashboard.readiness}</span>
+                {readiness != null && (
+                  <span className="readiness-value text-cyan-400 font-bold">{readiness}%</span>
                 )}
               </div>
-              {dashboard.score == null ? (
-                <p className="text-xs">{dashboard.readiness}</p>
+              {readiness != null && (
+                <p className="mb-2 text-xs">Based on {completed} of 3 modules</p>
+              )}
+              {readiness == null ? (
+                <p className="text-xs">{dashboard.placeholder ?? 'Not started'}</p>
               ) : (
-                <div role="progressbar" aria-label="Placement Readiness" aria-valuenow={dashboard.score}
+                <div role="progressbar" aria-label="Placement Readiness" aria-valuenow={readiness}
                   className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
                   <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-1.5 rounded-full"
-                    style={{ width: dashboard.readiness }} />
+                    style={{ width: readiness + '%' }} />
                 </div>
               )}
             </div>
@@ -504,35 +491,7 @@ export default function AppLayout() {
             <Outlet context={{ handleNav, dashboard }} />
           </main>
 
-          {/* Modern Footer */}
-          <footer
-            className={`border-t py-5 px-6 text-center text-xs flex flex-col sm:flex-row items-center justify-between gap-2 transition-colors duration-200 ${
-              isDark
-                ? 'border-slate-800/80 text-slate-500 bg-[#0d111d]/50'
-                : 'border-slate-200 text-slate-500 bg-white'
-            }`}
-          >
-            <div>
-              Prep-Pilot Placement Preparation Platform • Member 2 Frontend Edition
-            </div>
-            <div className={`flex items-center gap-4 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
-              <button onClick={() => handleNav('dashboard')} className="hover:text-cyan-500 transition">
-                Dashboard
-              </button>
-              <span>•</span>
-              <button onClick={() => handleNav('aptitude')} className="hover:text-cyan-500 transition">
-                Aptitude
-              </button>
-              <span>•</span>
-              <button onClick={() => handleNav('resume')} className="hover:text-cyan-500 transition">
-                Resume Studio
-              </button>
-              <span>•</span>
-              <button onClick={() => handleNav('setup')} className="hover:text-cyan-500 transition">
-                Profile Setup
-              </button>
-            </div>
-          </footer>
+
 
         </div>
 
