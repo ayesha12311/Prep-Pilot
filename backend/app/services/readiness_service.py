@@ -1,6 +1,6 @@
 class ReadinessService:
     @staticmethod
-    def calculate_overall_readiness(ats_score: float, aptitude_score: float = 0.0, interview_score: float = 0.0) -> dict:
+    def calculate_overall_readiness(ats_score: float, aptitude_score: float = 0.0, interview_score: float | None = None) -> dict:
         """
         Calculates Overall Combined Readiness score based on completed modules.
         Keeps individual reports separate and transparent without collapsing into an opaque number.
@@ -19,7 +19,7 @@ class ReadinessService:
             total_weight += 0.3
             completed_modules += 1
 
-        if interview_score > 0:
+        if interview_score is not None:
             weighted_sum += interview_score * 0.3
             total_weight += 0.3
             completed_modules += 1

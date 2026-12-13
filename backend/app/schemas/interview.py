@@ -109,11 +109,18 @@ class InterviewReportResponse(BaseModel):
     content_score: Optional[float] = 0.0
     communication_score: Optional[float] = 0.0
     delivery_score: Optional[float] = 0.0
-    total_score: Optional[float] = 0.0
+    total_score: Optional[float] = None
     feedback: Optional[str] = ""
     suggestions: Optional[List[str]] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class InterviewAssessmentResponse(InterviewReportResponse):
+    candidate_name: Optional[str] = None
+    target_role: Optional[str] = None
+    started_at: Optional[datetime] = None
+    duration_seconds: Optional[int] = None
 
 
 # ============================================================================

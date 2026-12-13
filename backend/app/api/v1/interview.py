@@ -16,6 +16,7 @@ from app.models.session import Session as CandidateSession
 from app.models.profile import CandidateProfile
 from app.models.interview import InterviewSession, InterviewQuestion, InterviewAnswer
 from app.models.interview_report import InterviewReport
+from app.services.interview_reports import report_response, select_attempt
 from app.models.interviewer_availability import InterviewerAvailability
 
 from app.schemas.interview import (
@@ -26,6 +27,7 @@ from app.schemas.interview import (
     AnswerSubmitResponse,
     InterviewFinishResponse,
     InterviewReportResponse,
+    InterviewAssessmentResponse,
     InterviewReportCreate,
     SlotBookingRequest,
     APIErrorResponse,
@@ -257,7 +259,7 @@ def finish_ai_interview(
 ):
     """
     Closes interview, retrieves answers/evaluator results, preserves follow-up
-    hierarchy, calls report agent stub, and saves final report. Idempotent.
+    hierarchy, calls report agent, and saves final report. Idempotent.
     """
     interview = _get_owned_interview(interview_id, user, db)
     if not interview:
@@ -269,11 +271,7 @@ def finish_ai_interview(
 
     existing_report = (
         db.query(InterviewReport)
-        .filter(
-            (InterviewReport.interview_id == interview_id)
-            | ((InterviewReport.session_id == interview.session_id) & (InterviewReport.mode == "ai"))
-        )
-        .order_by(InterviewReport.completed_at.desc())
+        .filter(InterviewReport.interview_id == interview_id)
         .first()
     )
 
@@ -303,6 +301,7 @@ def finish_ai_interview(
     answers = (
         db.query(InterviewAnswer)
         .filter(InterviewAnswer.interview_id == interview_id)
+        .order_by(InterviewAnswer.id)
         .all()
     )
 
@@ -316,8 +315,11 @@ def finish_ai_interview(
 
     for q in questions:
         q_answers = answers_by_question.get(q.id, [])
-        main_answer = next((a for a in q_answers if not a.is_follow_up), None)
-        follow_ups = [a for a in q_answers if a.is_follow_up]
+        main_answer = next((a for a in reversed(q_answers) if not a.is_follow_up), None)
+        follow_ups = [
+            a for a in q_answers if a.is_follow_up and main_answer
+            and a.parent_answer_id in (None, main_answer.id)
+        ]
 
         c_score = main_answer.content_score if main_answer else None
         c_reasoning = main_answer.content_reasoning if main_answer else None
@@ -387,7 +389,7 @@ def finish_ai_interview(
     existing_report.interview_id = interview.id
     existing_report.mode = "ai"
     existing_report.status = "finished"
-    existing_report.overall_score = report_data.get("overall_score", 8.0)
+    existing_report.overall_score = report_data.get("overall_score")
     existing_report.strengths = report_data.get("strengths", [])
     existing_report.weaknesses = report_data.get("weaknesses", [])
     existing_report.advice = report_data.get("advice", "")
@@ -398,7 +400,7 @@ def finish_ai_interview(
 
     # Compatibility fields for legacy dashboard
     score = existing_report.overall_score
-    existing_report.total_score = 80.0 if score is None else round(score * 10.0, 1)
+    existing_report.total_score = None if score is None else round(score * 10.0, 1)
     existing_report.feedback = existing_report.advice
     existing_report.suggestions = existing_report.strengths + existing_report.weaknesses
 
@@ -422,11 +424,12 @@ def finish_ai_interview(
 
 @router.get(
     "/report/{session_id}",
-    response_model=InterviewReportResponse,
+    response_model=InterviewAssessmentResponse,
     responses={404: {"model": APIErrorResponse}},
 )
 def get_interview_report(
     session_id: int,
+    interview_id: Optional[int] = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -442,27 +445,22 @@ def get_interview_report(
             code="SESSION_NOT_FOUND",
         )
 
-    report = (
-        db.query(InterviewReport)
-        .filter(InterviewReport.session_id == session_id)
-        .order_by(InterviewReport.completed_at.desc())
-        .first()
+    active_interview, report = select_attempt(db, session_id, interview_id)
+    started = active_interview.started_at if active_interview else None
+    ended = active_interview.ended_at if active_interview else None
+    header = dict(
+        candidate_name=user.full_name,
+        target_role=session.profile.target_role if session.profile else None,
+        started_at=started,
+        duration_seconds=int((ended - started).total_seconds())
+        if started and ended and ended >= started else None,
     )
-
     if report:
-        if report.overall_score is None and report.total_score is not None:
-            report.overall_score = min(10.0, max(0.0, round(report.total_score / 10.0, 1)))
-        return InterviewReportResponse.model_validate(report)
-
-    active_interview = (
-        db.query(InterviewSession)
-        .filter(InterviewSession.session_id == session_id)
-        .order_by(InterviewSession.started_at.desc())
-        .first()
-    )
+        return InterviewAssessmentResponse(**report_response(report).model_dump(), **header)
 
     if active_interview:
-        return InterviewReportResponse(
+        return InterviewAssessmentResponse(
+            **header,
             id=0,
             session_id=session_id,
             interview_id=active_interview.id,
@@ -594,6 +592,8 @@ async def submit_turn_answer(
     interview_id: int,
     question_id: int = Form(...),
     answer_text: Optional[str] = Form(None),
+    is_follow_up: bool = Form(False),
+    probe_type: Optional[str] = Form(None),
     landmarks: Optional[str] = Form(None),
     audio: Optional[UploadFile] = File(None),
     user: User = Depends(get_current_user),
@@ -625,6 +625,16 @@ async def submit_turn_answer(
             message=f"Question {question_id} not found for interview {interview_id}.",
             code="QUESTION_NOT_FOUND",
         )
+
+    parent = None
+    depth = 0
+    if is_follow_up:
+        parent = (db.query(InterviewAnswer)
+                  .filter_by(interview_id=interview_id, question_id=question_id, is_follow_up=False)
+                  .order_by(InterviewAnswer.id.desc()).first())
+        if parent is None:
+            return api_error(409, "Submit the main answer first.", "MISSING_PARENT")
+        depth = 1 + db.query(InterviewAnswer).filter_by(parent_answer_id=parent.id).count()
 
     final_text = answer_text or ""
     speech_eval = None
@@ -659,7 +669,9 @@ async def submit_turn_answer(
     answer_record = InterviewAnswer(
         interview_id=interview_id,
         question_id=question_id,
-        is_follow_up=False,
+        is_follow_up=is_follow_up,
+        parent_answer_id=parent.id if parent else None,
+        probe_type=probe_type if is_follow_up else None,
         transcript=final_text,
         content_score=content_eval.get("score"),
         content_reasoning=content_eval.get("reasoning"),
@@ -677,7 +689,7 @@ async def submit_turn_answer(
         answer=final_text,
         history=[],
         context={},
-        follow_up_depth=0,
+        follow_up_depth=depth,
     )
 
     return AnswerSubmitResponse(

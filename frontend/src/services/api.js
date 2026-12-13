@@ -416,13 +416,17 @@ export const api = {
   /** Submit one answer. answerData: { questionId, answerText?, audioBlob?, landmarks? }
    *  landmarks may be an object or a JSON string (only used if the camera was opted in).
    *  Returns { transcript, action: 'follow_up'|'next'|'repeat'|'end', ack, spoken_text, question_id, probe_type } */
-  async submitInterviewAnswer(interviewId, { questionId, answerText, audioBlob, landmarks } = {}) {
+  async submitInterviewAnswer(interviewId, { questionId, answerText, audioBlob, landmarks, isFollowUp, probeType } = {}) {
     requireInterview(interviewId);
     if (questionId === null || questionId === undefined || questionId === '') {
       throw new Error('Missing question id for this answer.');
     }
     const formData = new FormData();
     formData.append('question_id', String(questionId));
+    if (isFollowUp) {
+      formData.append('is_follow_up', 'true');
+      if (probeType) formData.append('probe_type', probeType);
+    }
     if (answerText) formData.append('answer_text', answerText);
     if (audioBlob) formData.append('audio', audioBlob, 'answer.webm');
     if (landmarks) {
@@ -433,6 +437,16 @@ export const api = {
       `/interview/ai/${interviewId}/answer`,
       { method: 'POST', body: formData },
       'Could not submit the answer'
+    );
+  },
+
+  async getInterviewReport(sessionId, interviewId) {
+    requireSession(sessionId);
+    const query = interviewId ? `?interview_id=${encodeURIComponent(interviewId)}` : '';
+    return interviewRequest(
+      `/interview/report/${sessionId}${query}`,
+      { method: 'GET' },
+      'Could not load your interview report.'
     );
   },
 
