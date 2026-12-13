@@ -26,6 +26,9 @@ function mapCameraError(error) {
 }
 
 export default function PermissionsPanel({
+  preview = false,
+  initiallyEnabled = false,
+  videoRef: externalVideoRef,
   onCameraStream,
   onCameraDisabled,
 }) {
@@ -111,29 +114,55 @@ export default function PermissionsPanel({
     };
   }, []);
 
+  const internalVideoRef = useRef(null);
+  const videoRef = externalVideoRef || internalVideoRef;
+  const initialRequest = useRef(initiallyEnabled);
+  useEffect(() => {
+    if (!initialRequest.current) return;
+    const timer = setTimeout(() => {
+      initialRequest.current = false;
+      enableCamera();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [enableCamera]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    video.srcObject = streamRef.current;
+    return () => { video.srcObject = null; };
+  }, [cameraEnabled, preview]);
+
   return (
     <section
       aria-label="Interview permissions"
       className="space-y-3 rounded-xl border border-theme-subtle bg-theme-inner p-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h3 className="text-sm font-semibold text-theme-primary">Interview permissions</h3>
-          <p className="text-xs text-theme-secondary mt-0.5">
-            Microphone access is handled separately when recording starts.
-          </p>
+      {preview ? (
+        <div className="grid place-items-center rounded-lg bg-slate-950 text-white h-36 overflow-hidden">
+          {cameraEnabled
+            ? <video ref={videoRef} muted autoPlay playsInline aria-label="Your camera" className="w-full h-36 object-cover" />
+            : <span className="text-sm">Camera off</span>}
         </div>
-        <span
-          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-            cameraEnabled
-              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-              : 'bg-theme-surface text-theme-secondary border-theme-subtle'
-          }`}
-        >
-          {cameraEnabled ? 'Camera: On' : 'Audio-only mode'}
-        </span>
-      </div>
-
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold text-theme-primary">Interview permissions</h3>
+            <p className="text-xs text-theme-secondary mt-0.5">
+              Microphone access is handled separately when recording starts.
+            </p>
+          </div>
+          <span
+            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+              cameraEnabled
+                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                : 'bg-theme-surface text-theme-secondary border-theme-subtle'
+            }`}
+          >
+            {cameraEnabled ? 'Camera: On' : 'Audio-only mode'}
+          </span>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-3">
         {cameraEnabled ? (
           <button
@@ -156,7 +185,7 @@ export default function PermissionsPanel({
       </div>
 
       <p className="text-xs text-theme-muted">
-        Only numerical landmark coordinates are extracted in your browser; raw video is never uploaded.
+        Your video stays in this browser.
       </p>
       {cameraError && (
         <p role="alert" className="text-xs text-rose-400 font-medium">

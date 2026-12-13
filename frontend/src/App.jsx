@@ -1,5 +1,5 @@
-﻿import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useOutletContext } from 'react-router-dom';
+import React from 'react';
+import { BrowserRouter, Routes, Route, Navigate, useOutletContext, useParams, useNavigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
@@ -19,6 +19,7 @@ import QuestionBank from './components/aptitude/QuestionBank';
 import AptitudeQuiz from './components/aptitude/AptitudeQuiz';
 import AptitudeReport from './components/aptitude/AptitudeReport';
 import VoiceTestPage from './pages/interview/VoiceTestPage';
+import InterviewRoom from './components/interview/InterviewRoom';
 
 function DashboardPage() {
   const { handleNav } = useOutletContext();
@@ -29,7 +30,7 @@ function DashboardPage() {
       onResetProfile={() => handleNav('setup')}
       onOpenAptitudeBank={() => handleNav('aptitude')}
       onOpenAptitudeQuiz={() => handleNav('aptitude_quiz')}
-      onOpenInterview={() => handleNav('voice_test')}
+      onOpenInterview={() => handleNav('interview')}
     />
   );
 }
@@ -97,6 +98,58 @@ function AptitudeReportPage() {
   );
 }
 
+function InterviewSetupPage() {
+  const { handleNav } = useOutletContext();
+  const { sessionId } = useAuth();
+  const navigate = useNavigate();
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      <InterviewSetup key={sessionId}
+        sessionId={sessionId}
+        onStarted={({ interview_id }, camera) => navigate(`/interview/room/${interview_id}`, { state: { camera } })}
+        onGoToSetup={() => handleNav('setup')}
+        onCancel={() => handleNav('dashboard')}
+      />
+    </div>
+  );
+}
+
+function InterviewRoomPage() {
+  const { handleNav } = useOutletContext();
+  const { interviewId } = useParams();
+  const { sessionId } = useAuth();
+  const location = useLocation();
+  const validId = /^[1-9]\d*$/.test(interviewId || '');
+  return (
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+      {validId ? (
+        <InterviewRoom
+          key={interviewId}
+          sessionId={sessionId}
+          camera={location.state?.camera === true}
+          interviewId={Number(interviewId)}
+          onFinished={() => handleNav('dashboard')}
+          onExit={() => handleNav('dashboard')}
+        />
+      ) : (
+        <div className="max-w-3xl mx-auto rounded-2xl border shadow-xl p-6 sm:p-8 space-y-4 bg-white border-slate-200 text-slate-900 dark:bg-[#0d111d] dark:border-slate-800 dark:text-slate-100">
+          <h2 className="text-xl font-extrabold tracking-tight">Invalid interview link</h2>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            This interview link is not valid. Start a new interview from the setup page.
+          </p>
+          <button
+            type="button"
+            onClick={() => handleNav('interview')}
+            className="px-5 py-2 bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white text-xs font-bold rounded-xl transition shadow-md shadow-purple-500/20"
+          >
+            Go to Interview Setup
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function App() {
   return (
     <ThemeProvider>
@@ -156,11 +209,12 @@ export default function App() {
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/setup" element={<SetupPage />} />
               <Route path="/resume" element={<ResumePage />} />
-              <Route path="/interview" element={<InterviewSetup />} />
               <Route path="/aptitude" element={<AptitudeBankPage />} />
               <Route path="/aptitude/quiz" element={<AptitudeQuizPage />} />
               <Route path="/aptitude/report" element={<AptitudeReportPage />} />
               <Route path="/voice-test" element={<VoiceTestPage />} />
+              <Route path="/interview" element={<InterviewSetupPage />} />
+              <Route path="/interview/room/:interviewId" element={<InterviewRoomPage />} />
 
               {/* Backward compatibility redirects */}
               <Route path="/aptitude-bank" element={<Navigate to="/aptitude" replace />} />

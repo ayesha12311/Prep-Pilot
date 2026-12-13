@@ -78,14 +78,20 @@ async function readResponse(res, fallback) {
   throw error;
 }
 
-export const api = {
-  async startAiInterview(sessionId, cameraOptIn) {
-    requireSession(sessionId);
-    const res = await fetch(`${API_BASE_URL}/interview/ai/start/${sessionId}`,
-      jsonPost({ camera_opt_in: cameraOptIn }));
-    return readResponse(res, 'Could not start the interview. Please try again.');
-  },
+/** Fail fast instead of calling an interview endpoint without an interview id. */
+function requireInterview(interviewId) {
+  if (interviewId === null || interviewId === undefined || interviewId === '') {
+    throw new Error('No interview in progress. Please start the interview again.');
+  }
+  return interviewId;
+}
 
+async function interviewRequest(path, options, fallback) {
+  const res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers: authHeaders(options.headers) });
+  return readResponse(res, fallback);
+}
+
+export const api = {
   async getAIInterviewQuestions(sessionId, interviewId) {
     requireSession(sessionId);
     if (interviewId === null || interviewId === undefined) {
@@ -97,17 +103,12 @@ export const api = {
       'Could not load interview questions'
     );
   },
-
   async startAIInterview(sessionId, cameraOptIn = false) {
     requireSession(sessionId);
-    return practiceRequest(
+    return interviewRequest(
       `/interview/ai/start/${sessionId}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ camera_opt_in: cameraOptIn }),
-      },
-      'Could not start AI interview'
+      jsonPost({ camera_opt_in: Boolean(cameraOptIn) }),
+      'Could not start the interview'
     );
   },
 
@@ -410,5 +411,39 @@ export const api = {
   async practiceWeakAreas(payload) {
     requireSession(payload?.session_id);
     return practiceRequest('/aptitude/practice/weak', jsonPost(payload), 'Could not load weak-area practice');
+  },
+
+  /** Submit one answer. answerData: { questionId, answerText?, audioBlob?, landmarks? }
+   *  landmarks may be an object or a JSON string (only used if the camera was opted in).
+   *  Returns { transcript, action: 'follow_up'|'next'|'repeat'|'end', ack, spoken_text, question_id, probe_type } */
+  async submitInterviewAnswer(interviewId, { questionId, answerText, audioBlob, landmarks } = {}) {
+    requireInterview(interviewId);
+    if (questionId === null || questionId === undefined || questionId === '') {
+      throw new Error('Missing question id for this answer.');
+    }
+    const formData = new FormData();
+    formData.append('question_id', String(questionId));
+    if (answerText) formData.append('answer_text', answerText);
+    if (audioBlob) formData.append('audio', audioBlob, 'answer.webm');
+    if (landmarks) {
+      formData.append('landmarks', typeof landmarks === 'string' ? landmarks : JSON.stringify(landmarks));
+    }
+    // No Content-Type header: the browser sets the multipart boundary.
+    return interviewRequest(
+      `/interview/ai/${interviewId}/answer`,
+      { method: 'POST', body: formData },
+      'Could not submit the answer'
+    );
+  },
+
+  /** Close the interview and generate its report (safe to call twice).
+   *  Returns { interview_id, session_id, status, report_id, overall_score, message } */
+  async finishAIInterview(interviewId) {
+    requireInterview(interviewId);
+    return interviewRequest(
+      `/interview/ai/${interviewId}/finish`,
+      { method: 'POST' },
+      'Could not finish the interview'
+    );
   }
 };

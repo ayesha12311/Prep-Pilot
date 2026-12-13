@@ -103,8 +103,8 @@ class VisualEvaluationSchema(BaseModel):
     """Person 1: evaluate_visual return shape (behavioral measurements only)"""
     score: float = Field(..., ge=0.0, le=10.0)
     eye_contact_pct: float
-    posture_stability: float
-    gesture_frequency: float
+    posture_stability: Optional[float]
+    gesture_frequency: Optional[float]
 
 
 class ReportGenerationSchema(BaseModel):

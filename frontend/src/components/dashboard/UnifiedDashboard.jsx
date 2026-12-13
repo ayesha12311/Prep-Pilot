@@ -965,7 +965,7 @@ export default function UnifiedDashboard({
                     className="px-3 py-1.5 bg-cyan-600/90 hover:bg-cyan-500 text-white text-xs font-semibold rounded-xl transition flex items-center gap-1.5 shadow"
                   >
                     <Mic className="w-3.5 h-3.5" />
-                    AI Voice Test
+                    Mock Interview
                   </button>
                 )}
                 <button

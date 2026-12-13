@@ -98,18 +98,23 @@ def test_transcribe_rejects_files_over_size_limit(tmp_path):
 
 def test_transcribe_endpoint_validates_format_and_cleans_up(client, db_session, monkeypatch):
     from app.api.v1 import interview as interview_api
-    from app.models.interview import InterviewSession
+    from app.models.profile import CandidateProfile
 
-    interview = InterviewSession(
-        session_id=1,
-        mode="ai",
-        camera_opt_in=False,
-        status="in_progress",
-    )
-    db_session.add(interview)
+    owner = client.use_session(1)
+    db_session.add(CandidateProfile(
+        session_id=1, user_id=owner.id, target_role="Backend Engineer",
+        job_description="Build APIs with FastAPI.",
+    ))
     db_session.commit()
-    db_session.refresh(interview)
-    interview_id = interview.id
+    monkeypatch.setattr(interview_api, "generate_questions", lambda **kwargs: [{
+        "question_text": "How would you design a FastAPI service?",
+        "based_on": "Job description", "type": "technical",
+        "intent": "Assess API design", "expected_points": ["Routing"],
+    }])
+
+    start = client.post("/api/v1/interview/ai/start/1", json={"camera_opt_in": False})
+    assert start.status_code == 200
+    interview_id = start.json()["interview_id"]
 
     # Reject non-webm upload with consistent APIErrorResponse
     bad = client.post(
