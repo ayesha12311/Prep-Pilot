@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -348,3 +349,59 @@ def test_ai_routes_ignore_human_interviews(client, db_session, profile):
         200, True, 404,
     )
     assert human.camera_opt_in is False
+
+
+def _visual_payload():
+    face = [{"x": 0.5, "y": 0.5, "z": 0.0} for _ in range(478)]
+    face[33]["x"], face[263]["x"] = 0.25, 0.75
+    return json.dumps({
+        "landmarks": face,
+        "metrics": {
+            "faceDetected": True,
+            "landmarkCount": 478,
+            "eyeContactPct": 100,
+            "headStability": 96,
+            "postureStability": 80,
+            "gestureFrequency": 4.5,
+            "timestampMs": 1234,
+        },
+    })
+
+
+@pytest.mark.parametrize(("opted_in", "landmarks", "expected"), [
+    (True, _visual_payload(), {
+        "score": 9.4,
+        "eye_contact_pct": 100.0,
+        "posture_stability": 80.0,
+        "gesture_frequency": 4.5,
+    }),
+    (True, None, None),
+    (True, "not json", None),
+    (True, "[1, 2]", None),
+    (False, _visual_payload(), None),
+    (True, json.dumps({"metrics": {"faceDetected": False, "eyeContactPct": 0}}), {
+        "score": 0.0,
+        "eye_contact_pct": 0.0,
+        "posture_stability": None,
+        "gesture_frequency": None,
+    }),
+    (True, json.dumps({"metrics": {
+        "faceDetected": False, "eyeContactPct": None, "detectorFailed": True,
+    }}), None),
+], ids=["persisted", "camera-off", "malformed", "not-an-object", "not-opted-in",
+        "no-face", "detector-failed"])
+def test_answer_persists_visual_json(client, db_session, opted_in, landmarks, expected):
+    interview = InterviewSession(session_id=1, mode="ai", camera_opt_in=opted_in)
+    interview.questions = [InterviewQuestion(question_text="Why this role?", order_index=0)]
+    db_session.add(interview)
+    db_session.commit()
+
+    data = {"question_id": str(interview.questions[0].id), "answer_text": "I enjoy debugging."}
+    if landmarks is not None:
+        data["landmarks"] = landmarks
+    response = client.post(f"{BASE}/{interview.id}/answer", data=data)
+
+    assert response.status_code == 200
+    db_session.expire_all()
+    answer = db_session.query(InterviewAnswer).filter_by(interview_id=interview.id).one()
+    assert answer.visual_json == expected

@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, File, Form, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from contextlib import contextmanager
@@ -584,7 +585,7 @@ async def transcribe_audio(
             )
 
         with _temporary_audio(content) as temp_path:
-            result = transcribe_audio_file(temp_path)
+            result = await run_in_threadpool(transcribe_audio_file, temp_path)
         return TranscribeResponse(**result)
 
     except STTError as exc:

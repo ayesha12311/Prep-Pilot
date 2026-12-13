@@ -41,8 +41,9 @@ async function endInterview() {
   window.history.replaceState(null, '', '/interview');
   render(<App />);
   fireEvent.click(await screen.findByText('Interview setup'));
-  fireEvent.click(await screen.findByText('End Early'));
+  fireEvent.click(await screen.findByText('End Interview'));
   fireEvent.click(screen.getByText('End interview'));
+  fireEvent.click(await screen.findByRole('button', { name: 'View Full Report' }));
   await checkReport('Mock Interview', '/interview');
   expect(api.finishAIInterview).toHaveBeenCalledWith(93);
 }

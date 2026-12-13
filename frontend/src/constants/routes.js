@@ -4,11 +4,11 @@ export const VIEW_PATHS = {
   setup: '/setup',
   resume: '/resume',
   interview: '/interview',
+  voice_test: '/voice-test',
   aptitude: '/aptitude',
   aptitude_bank: '/aptitude',
   aptitude_quiz: '/aptitude/quiz',
   aptitude_report: '/aptitude/report',
-  voice_test: '/voice-test',
 };
 
 // Ignore stale room URLs stored in older report history entries.

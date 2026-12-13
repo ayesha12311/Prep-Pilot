@@ -249,7 +249,7 @@ export default function VoiceTestPage() {
                 Numerical landmark stream (browser-only, no video sent)
               </p>
               {landmarkMetrics && (
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Face</span>
                     <span className="font-mono font-semibold text-theme-primary">
@@ -269,9 +269,25 @@ export default function VoiceTestPage() {
                     </span>
                   </div>
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
-                    <span className="text-theme-muted block">Stability</span>
+                    <span className="text-theme-muted block">Head stability</span>
                     <span className="font-mono font-semibold text-theme-primary">
                       {landmarkMetrics.headStability}%
+                    </span>
+                  </div>
+                  <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
+                    <span className="text-theme-muted block">Posture</span>
+                    <span className="font-mono font-semibold text-theme-primary">
+                      {typeof landmarkMetrics.postureStability === 'number'
+                        ? `${landmarkMetrics.postureStability}%`
+                        : 'N/A'}
+                    </span>
+                  </div>
+                  <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
+                    <span className="text-theme-muted block">Gestures</span>
+                    <span className="font-mono font-semibold text-theme-primary">
+                      {typeof landmarkMetrics.gestureFrequency === 'number'
+                        ? `${landmarkMetrics.gestureFrequency}/min`
+                        : 'N/A'}
                     </span>
                   </div>
                 </div>

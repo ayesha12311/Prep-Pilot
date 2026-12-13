@@ -21,7 +21,7 @@ class Settings(BaseSettings):
     INTERVIEW_TIME_BUDGET_SECONDS: int = 1800
     INTERVIEW_EVALUATOR_TIMEOUT_SECONDS: float = 15.0
 
-        # --- LLM layer (aptitude question generation, explanations, etc.) ---
+    # --- LLM layer (aptitude question generation, explanations, etc.) ---
     # LLM_PROVIDER: gemini | groq | openrouter | ollama
     LLM_PROVIDER: str = "gemini"
     LLM_TEMPERATURE: float = 0.4
