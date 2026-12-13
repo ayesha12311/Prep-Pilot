@@ -54,11 +54,15 @@ class OrchestratorError(Exception):
 
 
 def _safe_remove_file(path: Optional[str]) -> None:
-    if path and os.path.exists(path):
-        try:
-            os.remove(path)
-        except OSError:
-            logger.warning("Failed to remove temporary audio file: %s", path)
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass  # Already removed.
+    except OSError:
+        # Exception details can include the user's local path.
+        logger.warning("Could not delete temporary interview audio file.")
 
 
 async def _save_temp_audio(audio: UploadFile) -> str:
@@ -93,11 +97,21 @@ async def _save_temp_audio(audio: UploadFile) -> str:
             code="AUDIO_TOO_LARGE",
         )
 
-    with tempfile.NamedTemporaryFile(
+    temp_file = tempfile.NamedTemporaryFile(
         mode="wb", suffix=".webm", prefix="prep_pilot_turn_", delete=False
-    ) as temp_file:
-        temp_file.write(content)
-        return temp_file.name
+    )
+    temp_path = temp_file.name
+    try:
+        with temp_file:
+            temp_file.write(content)
+        return temp_path
+    except OSError as exc:
+        _safe_remove_file(temp_path)
+        raise OrchestratorError(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            message="Audio transcription failed.",
+            code="TRANSCRIPTION_FAILED",
+        ) from exc
 
 
 def _parse_landmarks(landmarks_raw: Optional[str], camera_opt_in: bool) -> Optional[Dict[str, Any]]:
@@ -115,6 +129,7 @@ def _parse_landmarks(landmarks_raw: Optional[str], camera_opt_in: bool) -> Optio
 
 def calculate_follow_up_state(
     prior_answers_for_question: List[InterviewAnswer],
+    is_follow_up_hint: Optional[bool] = None,
 ) -> Tuple[bool, Optional[int], int]:
     """Compute (is_follow_up, parent_answer_id, follow_up_depth) for a question.
 
@@ -123,16 +138,21 @@ def calculate_follow_up_state(
     - First follow-up answer: depth 1
     - Second follow-up answer: depth 2
     """
-    if not prior_answers_for_question:
-        return False, None, 0
-
-    has_main = any(not ans.is_follow_up for ans in prior_answers_for_question)
-    if not has_main:
+    main_answer = next(
+        (ans for ans in reversed(prior_answers_for_question) if not ans.is_follow_up),
+        None,
+    )
+    if is_follow_up_hint is True and main_answer is None:
+        raise OrchestratorError(
+            status_code=status.HTTP_409_CONFLICT,
+            message="Submit the main answer first.",
+            code="MISSING_PARENT",
+        )
+    if main_answer is None:
         return False, None, 0
 
     prior_followups = sum(1 for ans in prior_answers_for_question if ans.is_follow_up)
-    parent_answer_id = prior_answers_for_question[-1].id
-    return True, parent_answer_id, prior_followups + 1
+    return True, main_answer.id, prior_followups + 1
 
 
 def build_dialogue_history(
@@ -371,6 +391,7 @@ async def process_interview_answer(
     audio: Optional[UploadFile],
     db: Session,
     background_tasks: BackgroundTasks,
+    is_follow_up: bool = False,
     probe_type: Optional[str] = None,
     transcribe_fn: Callable[[str], Dict[str, Any]] = default_transcribe,
     decide_next_fn: Callable[..., Dict[str, Any]] = default_decide_next,
@@ -383,8 +404,8 @@ async def process_interview_answer(
     if interview.status == "finished":
         raise OrchestratorError(
             status_code=status.HTTP_409_CONFLICT,
-            message="Interview session has already finished.",
-            code="INTERVIEW_ALREADY_FINISHED",
+            message="This interview has already finished. Start a new interview to continue.",
+            code="INTERVIEW_FINISHED",
         )
 
     question = (
@@ -462,7 +483,10 @@ async def process_interview_answer(
         )
 
         prior_for_question = [a for a in answers if a.question_id == question_id]
-        is_follow_up, parent_answer_id, follow_up_depth = calculate_follow_up_state(prior_for_question)
+        computed_is_follow_up, parent_answer_id, follow_up_depth = calculate_follow_up_state(
+            prior_for_question,
+            is_follow_up_hint=is_follow_up,
+        )
         history = build_dialogue_history(questions, answers)
         context = build_dialogue_context(interview, questions, question, answers, profile)
 
@@ -509,9 +533,9 @@ async def process_interview_answer(
         answer_record = InterviewAnswer(
             interview_id=interview.id,
             question_id=question_id,
-            is_follow_up=is_follow_up,
+            is_follow_up=computed_is_follow_up,
             parent_answer_id=parent_answer_id,
-            probe_type=validated_probe_type if is_follow_up else None,
+            probe_type=validated_probe_type if computed_is_follow_up else None,
             transcript=final_text,
         )
         db.add(answer_record)

@@ -266,6 +266,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
       clearProgress(interviewId); // the interview is finished on the server even if this screen is gone
       if (!mountedRef.current) return;
       dispatch({ type: 'FINISH_DONE', result });
+      onFinished?.(result);
     } catch (err) {
       finishingRef.current = false;
       if (!mountedRef.current) return;
@@ -345,6 +346,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
       }
       response = await api.submitInterviewAnswer(interviewId, {
         questionId: question.id,
+        ...(snapshot.promptKind === 'follow_up' && { isFollowUp: true, probeType: snapshot.probeType }),
         answerText: text,
         audioBlob: blob
       });

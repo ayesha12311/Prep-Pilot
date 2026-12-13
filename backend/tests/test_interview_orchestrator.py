@@ -314,7 +314,26 @@ def test_followup_depth_parent_chain_probe_type_and_history(client, db_session, 
     a_main, a_fu1, a_fu2 = q0_answers
     assert (a_main.is_follow_up, a_main.parent_answer_id, a_main.probe_type) == (False, None, None)
     assert (a_fu1.is_follow_up, a_fu1.parent_answer_id, a_fu1.probe_type) == (True, a_main.id, "clarify")
-    assert (a_fu2.is_follow_up, a_fu2.parent_answer_id, a_fu2.probe_type) == (True, a_fu1.id, "deepen")
+    assert (a_fu2.is_follow_up, a_fu2.parent_answer_id, a_fu2.probe_type) == (True, a_main.id, "deepen")
+
+
+def test_followup_without_main_answer_returns_missing_parent(client, db_session, patched_agents):
+    interview = _create_interview(db_session)
+    q0 = interview.questions[0]
+
+    resp = client.post(
+        f"{BASE}/{interview.id}/answer",
+        data={
+            "question_id": q0.id,
+            "answer_text": "Trying follow-up first.",
+            "is_follow_up": "true",
+            "probe_type": "clarify",
+        },
+    )
+
+    assert resp.status_code == 409
+    assert resp.json()["code"] == "MISSING_PARENT"
+    assert db_session.query(InterviewAnswer).filter_by(interview_id=interview.id).count() == 0
 
 
 def test_real_dialogue_agent_followup_limit_enforced_through_orchestrator(client, db_session, monkeypatch):
@@ -500,7 +519,7 @@ def test_ownership_and_finished_interview_rejection(client, db_session, patched_
         data={"question_id": finished.questions[0].id, "answer_text": "Late answer"},
     )
     assert resp_fin.status_code == 409
-    assert resp_fin.json()["code"] == "INTERVIEW_ALREADY_FINISHED"
+    assert resp_fin.json()["code"] == "INTERVIEW_FINISHED"
 
 
 @pytest.mark.anyio

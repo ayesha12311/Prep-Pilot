@@ -19,6 +19,7 @@ import QuestionBank from './components/aptitude/QuestionBank';
 import AptitudeQuiz from './components/aptitude/AptitudeQuiz';
 import AptitudeReport from './components/aptitude/AptitudeReport';
 import VoiceTestPage from './pages/interview/VoiceTestPage';
+import InterviewReport from './components/interview/InterviewReport';
 import InterviewRoom from './components/interview/InterviewRoom';
 
 function DashboardPage() {
@@ -115,6 +116,7 @@ function InterviewSetupPage() {
 }
 
 function InterviewRoomPage() {
+  const navigate = useNavigate();
   const { handleNav } = useOutletContext();
   const { interviewId } = useParams();
   const { sessionId } = useAuth();
@@ -128,7 +130,10 @@ function InterviewRoomPage() {
           sessionId={sessionId}
           camera={location.state?.camera === true}
           interviewId={Number(interviewId)}
-          onFinished={() => handleNav('dashboard')}
+          onFinished={() => navigate(`/interview/report/${interviewId}`, {
+            replace: true,
+            state: { from: '/interview' },
+          })}
           onExit={() => handleNav('dashboard')}
         />
       ) : (
@@ -214,6 +219,7 @@ export default function App() {
               <Route path="/aptitude/report" element={<AptitudeReportPage />} />
               <Route path="/voice-test" element={<VoiceTestPage />} />
               <Route path="/interview" element={<InterviewSetupPage />} />
+              <Route path="/interview/report/:interviewId?" element={<InterviewReport />} />
               <Route path="/interview/room/:interviewId" element={<InterviewRoomPage />} />
 
               {/* Backward compatibility redirects */}

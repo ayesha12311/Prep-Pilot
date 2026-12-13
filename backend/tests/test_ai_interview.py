@@ -8,10 +8,103 @@ from sqlalchemy import event
 from app.api.v1 import interview as interview_routes
 from app.models.interview import InterviewAnswer, InterviewQuestion, InterviewSession
 from app.models.profile import CandidateProfile
-from app.services import llm_service
+from app.services import interview_orchestrator, llm_service
 
 
 BASE = "/api/v1/interview/ai"
+
+
+@pytest.fixture
+def active_attempt(client, db_session, profile):
+    interview_id = client.post(f"{BASE}/start/1").json()["interview_id"]
+    question = db_session.get(InterviewSession, interview_id).questions[0]
+    return f"{BASE}/{interview_id}", question.id
+
+
+@pytest.mark.parametrize("endpoint", ["transcribe", "answer"])
+@pytest.mark.parametrize("failure", ["write", "transcription", "delete"])
+def test_audio_failure_cleanup(client, active_attempt, monkeypatch, caplog, tmp_path, endpoint, failure):
+    base, question_id = active_attempt
+    paths = []
+    original = interview_routes.tempfile.NamedTemporaryFile
+
+    def create_file(**kwargs):
+        temp = original(dir=tmp_path, **kwargs)
+        paths.append(Path(temp.name))
+        if failure == "write":
+            write = temp.write
+
+            def partial_write(content):
+                write(content[:3])
+                raise OSError("write failed")
+
+            temp.write = partial_write
+        return temp
+
+    target_mod = interview_routes if endpoint == "transcribe" else interview_orchestrator
+    monkeypatch.setattr(target_mod, "tempfile", Mock(NamedTemporaryFile=create_file))
+    if failure == "delete":
+        remove = Mock(side_effect=PermissionError("private-name recording"))
+        monkeypatch.setattr(target_mod, "os", Mock(remove=remove))
+
+    error = interview_routes.STTError("Cannot decode audio.", "AUDIO_TRANSCRIPTION_FAILED")
+    decoder = Mock(side_effect=error)
+    monkeypatch.setattr(interview_routes, "transcribe_audio_file" if endpoint == "transcribe" else "transcribe", decoder)
+
+    def submit():
+        return client.post(f"{base}/{endpoint}", data={"question_id": question_id},
+                           files={"audio": ("private-name.webm", b"recording", "audio/webm")})
+
+    response = submit()
+    assert response.status_code == (500 if failure == "write" else 422)
+    assert response.json()["code"] == ("TRANSCRIPTION_FAILED" if failure == "write" else error.code)
+
+    assert len(paths) == 1
+    assert decoder.call_count == (0 if failure == "write" else 1)
+    if failure == "delete":
+        remove.assert_called_once_with(str(paths[0]))
+        paths[0].unlink()
+        warnings = [r for r in caplog.records if r.name == target_mod.logger.name and r.levelname == "WARNING"]
+        assert len(warnings) == 1 and "delete" in warnings[0].message
+        assert not warnings[0].exc_info
+        for private in ("private-name", "recording", str(paths[0])):
+            assert private not in caplog.text
+    assert not paths[0].exists()
+
+
+@pytest.mark.parametrize("answered", [False, True])
+def test_finished_attempt_blocks_questions_and_answers(client, db_session, active_attempt, answered):
+    base, question_id = active_attempt
+    data = {"question_id": question_id, "answer_text": "Check logs"}
+    if answered:
+        assert client.post(f"{base}/answer", data=data).status_code == 200
+    finished = client.post(f"{base}/finish")
+    assert finished.status_code == 200
+    report = client.get("/api/v1/interview/report/1").json()
+    assert report["status"] == "finished"
+    for response in (
+        client.get(f"{base}/questions"),
+        client.post(f"{base}/answer", data=data),
+        client.post(f"{base}/answer", data={**data, "is_follow_up": True}),
+    ):
+        assert response.status_code == 409
+        assert response.json()["code"] == "INTERVIEW_FINISHED"
+    assert db_session.query(InterviewAnswer).filter_by(question_id=question_id).count() == int(answered)
+    assert client.get("/api/v1/interview/report/1").json() == report
+    client.use_session(2)
+    assert client.get(f"{base}/questions").status_code == 404
+    assert client.post(f"{base}/answer", data=data).status_code == 404
+
+
+def test_active_attempt_accepts_main_and_follow_up(client, db_session, active_attempt):
+    base, question_id = active_attempt
+    questions = client.get(f"{base}/questions")
+    assert questions.status_code == 200 and questions.json()
+    data = {"question_id": question_id, "answer_text": "Check logs"}
+    assert client.post(f"{base}/answer", data=data).status_code == 200
+    assert client.post(f"{base}/answer", data={**data, "is_follow_up": True}).status_code == 200
+    main, follow_up = db_session.query(InterviewAnswer).filter_by(question_id=question_id).order_by(InterviewAnswer.id)
+    assert follow_up.is_follow_up and follow_up.parent_answer_id == main.id
 
 
 @pytest.fixture(autouse=True)

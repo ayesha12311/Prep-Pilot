@@ -6,12 +6,11 @@ from app.models.session import Session as CandidateSession
 from app.models.profile import CandidateProfile
 from app.models.resume_report import ResumeReport
 from app.models.aptitude_result import AptitudeResult
-from app.models.interview_report import InterviewReport
+from app.services.interview_reports import report_response, select_attempt
 from app.services.readiness_service import ReadinessService
 from app.schemas.dashboard import OverallReadinessResponse, AptitudePracticeSummary
 from app.schemas.resume import ResumeReportResponse
 from app.schemas.aptitude import AptitudeResultResponse
-from app.schemas.interview import InterviewReportResponse
 from app.api.v1.resume import is_report_valid_for_profile
 from app.services import practice_service
 from app.services.recommendation_service import analyze_section_scores
@@ -65,15 +64,15 @@ def get_dashboard(session_id: int, _owned: CandidateSession = Depends(get_owned_
             db.delete(existing_report)
             db.commit()
     aptitude_db = db.query(AptitudeResult).filter(AptitudeResult.session_id == session_id).order_by(AptitudeResult.completed_at.desc()).first()
-    interview_db = db.query(InterviewReport).filter(InterviewReport.session_id == session_id).order_by(InterviewReport.completed_at.desc()).first()
+    _, interview_db = select_attempt(db, session_id)
 
     resume_report = ResumeReportResponse.model_validate(resume_db) if resume_db else None
     aptitude_report = AptitudeResultResponse.model_validate(aptitude_db) if aptitude_db else None
-    interview_report = InterviewReportResponse.model_validate(interview_db) if interview_db else None
+    interview_report = report_response(interview_db) if interview_db else None
 
     ats_score = resume_report.ats_score if resume_report else 0.0
     aptitude_score = aptitude_report.total_score if aptitude_report else 0.0
-    interview_score = interview_report.total_score if interview_report else 0.0
+    interview_score = interview_report.total_score if interview_report else None
 
     readiness = ReadinessService.calculate_overall_readiness(
         ats_score=ats_score,
