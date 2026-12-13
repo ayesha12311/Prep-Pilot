@@ -472,7 +472,7 @@ it('keeps the snapshot when the camera stays on during transcription', async () 
 it('still sends the snapshot when the interview is ended during transcription', async () => {
   vi.spyOn(api, 'finishAIInterview').mockResolvedValue({ overall_score: 7 });
   const { submit, finishTranscription } = await submitWithPendingTranscription(33);
-  fireEvent.click(screen.getByRole('button', { name: /End Early/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'End Interview' }));
   fireEvent.click(screen.getByRole('button', { name: 'End interview' }));
   await finishTranscription();
   await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));

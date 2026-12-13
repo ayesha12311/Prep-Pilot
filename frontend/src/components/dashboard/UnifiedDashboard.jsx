@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   RefreshCw
 } from 'lucide-react';
+import InterviewOverview from './InterviewOverview';
 
 const FALLBACK_DASHBOARD = {
   session_id: null,
@@ -351,6 +352,8 @@ export default function UnifiedDashboard({
 
         </div>
       </div>
+
+      <InterviewOverview sessionId={sessionId} />
 
       {/* 2. STAT METRIC CARDS ROW: 4 Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
