@@ -109,7 +109,7 @@ class InterviewReportResponse(BaseModel):
     content_score: Optional[float] = 0.0
     communication_score: Optional[float] = 0.0
     delivery_score: Optional[float] = 0.0
-    total_score: Optional[float] = 0.0
+    total_score: Optional[float] = None
     feedback: Optional[str] = ""
     suggestions: Optional[List[str]] = Field(default_factory=list)
 
