@@ -12,23 +12,28 @@ Design:
     - Separates required vs preferred based on JD language signals
       ("must have", "required" vs "nice to have", "preferred", "plus").
     - Does not hallucinate skills not present in JD text.
-    - If required/preferred distinction cannot be made reliably, all skills
-      go into a single "skills" list and required/preferred are both populated
-      with those skills (transparent fallback).
+    - Unlabelled skills count toward coverage without an inferred priority.
 """
 
 import re
 from typing import Dict, List, Optional, Union
 
-from app.services.info_extractor import SKILL_NORMALIZATION, _SKILL_PATTERNS
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS
+
+from app.services.info_extractor import extract_skills
 from app.services.text_cleaner import clean_jd_text
+
+STOP_WORDS = ENGLISH_STOP_WORDS.union(
+    "seeking ideal candidate candidates looking role team join applicant applicants hiring "
+    "required preferred company position opportunity responsibilities qualifications".split()
+)
 
 # ---------------------------------------------------------------------------
 # Signal phrases that indicate a REQUIRED skill
 # ---------------------------------------------------------------------------
 _REQUIRED_SIGNALS = re.compile(
-    r'\b(required|must have|must-have|mandatory|essential|minimum|strong|'
-    r'solid|core requirement|necessary|expected|we need|we require|'
+    r'\b(required|must have|must-have|mandatory|essential|minimum|'
+    r'core requirement|necessary|expected|we need|we require|'
     r'candidates should have|you should have|you must have)\b',
     re.IGNORECASE,
 )
@@ -38,7 +43,7 @@ _REQUIRED_SIGNALS = re.compile(
 # ---------------------------------------------------------------------------
 _PREFERRED_SIGNALS = re.compile(
     r'\b(preferred|nice to have|nice-to-have|bonus|plus|advantage|'
-    r'good to have|good-to-have|desirable|optional|familiarity with|'
+    r'good to have|good-to-have|desirable|optional|'
     r'experience with is a plus|added advantage)\b',
     re.IGNORECASE,
 )
@@ -49,13 +54,14 @@ def _split_jd_into_blocks(cleaned_jd: str) -> Dict[str, str]:
     Split JD text into a 'required' block and a 'preferred' block where
     possible.  Returns {"required": ..., "preferred": ..., "general": ...}.
     """
-    lines = cleaned_jd.split('\n')
+    lines = re.split(r'\n|;|(?<=\.)\s+', cleaned_jd)
     required_lines = []
     preferred_lines = []
     general_lines = []
     current_bucket = "general"
 
     for line in lines:
+        bucket = current_bucket
         if _REQUIRED_SIGNALS.search(line):
             current_bucket = "required"
         elif _PREFERRED_SIGNALS.search(line):
@@ -67,6 +73,8 @@ def _split_jd_into_blocks(cleaned_jd: str) -> Dict[str, str]:
             preferred_lines.append(line)
         else:
             general_lines.append(line)
+        if _extract_skills_from_text(line) and ":" not in line:
+            current_bucket = bucket
 
     return {
         "required": '\n'.join(required_lines),
@@ -80,21 +88,7 @@ def _extract_skills_from_text(text: str) -> List[str]:
     Extract and normalise skills from a text block.
     Returns deduplicated list of canonical skill names.
     """
-    lower_text = text.lower()
-    found: set[str] = set()
-
-    for pattern in _SKILL_PATTERNS:
-        if ' ' in pattern:
-            regex = re.compile(r'(?<![a-z])' + re.escape(pattern) + r'(?![a-z])', re.IGNORECASE)
-        else:
-            regex = re.compile(r'\b' + re.escape(pattern) + r'\b', re.IGNORECASE)
-
-        if regex.search(lower_text):
-            canonical = SKILL_NORMALIZATION.get(pattern)
-            if canonical:
-                found.add(canonical)
-
-    return sorted(found)
+    return extract_skills(text, {})
 
 
 def _extract_keywords(cleaned_jd: str) -> List[str]:
@@ -114,7 +108,7 @@ def _extract_keywords(cleaned_jd: str) -> List[str]:
     keywords = []
     for tok in tokens:
         low = tok.lower()
-        if low not in _STOPWORDS and low not in seen:
+        if low not in STOP_WORDS and low not in _STOPWORDS and low not in seen:
             seen.add(low)
             keywords.append(tok)
     return keywords[:40]  # cap at 40 to avoid noise
@@ -217,11 +211,12 @@ def process_jd(raw_jd: str) -> Dict:
     cleaned = clean_jd_text(raw_jd)
     blocks = _split_jd_into_blocks(cleaned)
 
-    required_skills = _extract_skills_from_text(blocks["required"] + "\n" + blocks["general"])
+    explicit = _extract_skills_from_text(blocks["required"])
+    general = _extract_skills_from_text(blocks["general"])
     preferred_skills = _extract_skills_from_text(blocks["preferred"])
 
-    # Skills that appear in preferred but not already in required stay as preferred
-    preferred_only = [s for s in preferred_skills if s not in required_skills]
+    preferred_only = sorted(set(preferred_skills) - set(explicit))
+    required_skills = sorted((set(explicit) | set(general)) - set(preferred_only))
 
     all_skills = sorted(set(required_skills + preferred_only))
 
@@ -231,6 +226,7 @@ def process_jd(raw_jd: str) -> Dict:
     min_exp = _extract_min_experience(cleaned)
 
     return {
+        "explicit_required": explicit,
         "required_skills": required_skills,
         "preferred_skills": preferred_only,
         "all_skills": all_skills,

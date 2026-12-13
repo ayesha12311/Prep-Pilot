@@ -441,3 +441,119 @@ class TestATSStructureScoreFresherFairness:
         score = ATSService._structure_score(sections_both)
         assert score == 100.0, f"All 5 sections present should yield 100, got {score}"
 
+
+
+def test_aliases_and_preferred_skills_partition():
+    from app.services.skillgap_service import SkillGapService
+    from app.services.info_extractor import extract_skills
+
+    jd = "Seeking ideal candidate. REST APIs, REST API, Data Structures, test-driven code. Preferred: SQL"
+    parsed = process_jd(jd)
+    assert set(parsed["all_skills"]) == {"Data Structures", "Testing/TDD", "REST API", "SQL"}
+    assert not {"seeking", "ideal", "candidate"} & {k.lower() for k in parsed["keywords"]}
+    skills = extract_skills("REST API, testing/TDD and SQL", {})
+    gap = SkillGapService.analyze_gap(skills, jd)
+    assert gap["missing_skills"] == ["Data Structures"]
+    assert gap["missing_details"][0]["priority"] is None
+    assert len(gap["matched_skills"]) == 3
+    assert gap["skill_coverage"]["overall_percentage"] == 75
+
+
+def test_displayed_parts_sum_and_weights():
+    from app.services.ats_service import ATS_WEIGHTS
+
+    assert ATS_WEIGHTS == dict(skill_match=.60, text_similarity=.20, resume_structure=.12, completeness=.08)
+    for count in range(8):
+        result = ATSService.calculate_ats_score(
+            "Python SQL", "Python SQL Java", matched_skills=list(range(count)),
+            missing_skills=list(range(count, 7)), detected_sections={"skills": "SQL"},
+        )
+        parts = result["score_breakdown"]
+        assert parts["skill_match"] == round(60 * count / 7, 1)
+        assert result["ats_score"] == round(sum(parts[key] for key in ATS_WEIGHTS), 1)
+
+
+def test_readiness_distinguishes_absent_and_zero():
+    from app.services.readiness_service import ReadinessService
+
+    calculate = ReadinessService.calculate_overall_readiness
+    assert calculate(15.37)["overall_readiness_score"] == 15
+    assert calculate(70, 0)["overall_readiness_score"] == 40
+    assert calculate(None, 0)["completed_modules_count"] == 1
+
+
+def test_priority_uses_alias_repetition_and_explicit_requirements():
+    from app.services.skillgap_service import SkillGapService
+
+    result = SkillGapService.analyze_gap([], "REST APIs and SQL. Build a REST API. Preferred: Python")
+    priorities = {item["skill"]: item["priority"] for item in result["missing_details"]}
+    assert priorities == {"REST API": "High", "SQL": None, "Python": "Low"}
+
+
+@pytest.mark.parametrize("engine", ["MySQL", "SQLite"])
+def test_database_engine_meets_sql_requirement_without_expanding_jd(engine):
+    from app.services.skillgap_service import SkillGapService
+
+    result = SkillGapService.analyze_gap([engine], "SQL", {"skills": engine})
+    assert result["matched_skills"] == ["SQL"]
+    assert result["missing_skills"] == []
+    assert result["category_breakdown"]["Databases"]["coverage_percentage"] == 100
+    assert process_jd(engine)["all_skills"] == [engine]
+    assert SkillGapService.analyze_gap(["SQL"], engine)["missing_skills"] == [engine]
+
+
+def test_institute_first_education_rows_keep_their_own_marks():
+    entries = extract_education({"education": (
+        "Central College of Engineering\nAug 2023 \u2013 2027 (Expected)\n"
+        "Bachelor of Technology (B. Tech), Computer Science | CGPA: 8.04\n"
+        "Valley School and Junior College\n12th (HSC), 2023\nPercentage: 66.33%\n"
+        "Hill School\n10th (SSC), 2021\nPercentage: 91.4%"
+    )})
+    assert [(e["institution"], e["year"], e["score"]) for e in entries] == [
+        ("Central College of Engineering", "2027", "CGPA: 8.04"),
+        ("Valley School and Junior College", "2023", "66.33%"),
+        ("Hill School", "2021", "91.4%"),
+    ]
+    assert "School" not in entries[0]["raw_line"]
+    assert entries[1]["degree"] == "12th (HSC)"
+
+
+def test_wrapped_dates_bullets_and_project_headings():
+    from app.services.info_extractor import extract_all
+
+    source = (
+        "EXPERIENCE\nDeveloper \u2014 Example | Remote | Jun 2025 - Sep\n2025\n"
+        "\u00b7 \u2022 \u00b7\nBuilt a dashboard\nfor the team.\n\u2022\nReviewed tests.\n"
+        "PROJECTS\nTask tracker\nExample Internship, Jun 2025\n"
+        "\u25cf Built a queue\nwith retries.\n\u25cf Added a dashboard.\n\u25cf Added alerts.\n"
+        "Learning hub Feb 2025 - Apr 2025\nTeam Project\n\u25cf Delivered lessons.\n"
+        "CERTIFICATIONS\n\u25cf Web development - Sep / 2025"
+    )
+    text = clean_resume_text(source)
+    data = extract_all(text, detect_sections(text))
+    job, = data["experience"]
+    assert job["company"] == "Example"
+    assert job["duration"] == "Jun 2025 - Sep 2025"
+    assert job["bullets"] == ["Built a dashboard for the team.", "Reviewed tests."]
+    first, second = data["projects"]
+    assert first["company"] == "Example Internship"
+    assert first["bullets"] == ["Built a queue with retries.", "Added a dashboard.", "Added alerts."]
+    assert second["title"] == "Learning hub"
+    assert data["certifications"] == ["Web development - Sep 2025"]
+
+
+def test_all_checks_and_no_padding_for_complete_resume():
+    from app.services.resume_quality import check_resume_quality, quality_check_results
+    from app.services.skillgap_service import improvement_actions
+
+    sections = {"skills": "Python", "education": "B.Tech", "projects": "Analytics"}
+    text = "name@example.com +1 234 567 8901\n" + "Built a dashboard. " * 12
+    issues = check_resume_quality(text, sections, ["Python"])
+    checks = quality_check_results(issues)
+    assert len(checks) == 7
+    assert all(c["passed"] for c in checks)
+    gaps = {"missing_details": [], "underrepresented_skills": []}
+    assert improvement_actions(gaps, sections, issues) == []
+    failures = check_resume_quality("short", {}, [])
+    assert not any(c["passed"] for c in quality_check_results(failures))
+    assert len(improvement_actions(gaps, {}, failures)) == 3

@@ -58,11 +58,19 @@ def clean_resume_text(raw_text: str) -> str:
     if not raw_text:
         return ""
 
-    text = raw_text
+    # Keep a tab-separated internship attribution on its own line, like PDF extraction.
+    text = re.sub(r"\t[ ]*(?=[^\n\t]*\binternship,\s+\w+\s+\d{4})", "\n", raw_text, flags=re.I)
 
     # Apply artifact removal patterns
     for pattern, replacement in _COMPILED_ARTIFACTS:
         text = pattern.sub(replacement, text)
+
+    # PDFs may put list markers and the year of a month/year pair on their own lines.
+    text = re.sub(r"(?im)\b((?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?)"
+                  r"(?:\s*/\s*|[ ]*\n\s*)(?=(?:19|20)\d{2}\b)", r"\1 ", text)
+    text = re.sub(r"(?m)^[ \u00b7\u2022\u25cf\u25aa]+(?=\n)",
+                  lambda m: "\u2022" if m[0].strip() else "", text)
+    text = re.sub(r"(?m)^\u2022\n[ ]*(?=\S)", "\u2022 ", text)
 
     # Normalise lines: strip trailing whitespace from each line
     lines = [line.rstrip() for line in text.split('\n')]

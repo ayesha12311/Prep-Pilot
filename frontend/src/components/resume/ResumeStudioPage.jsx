@@ -1,467 +1,28 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  FileText,
-  RotateCw,
-  AlertTriangle,
-  CheckCircle2,
-  XCircle,
-  Info,
-  Sparkles,
-  ArrowRight,
-  Upload,
-  Code,
-  Building2,
-  ChevronRight,
-  X,
-  Lightbulb,
-  TrendingUp,
-  GraduationCap,
-  AlertCircle,
-} from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Compass, BarChart3, Check, Gauge, Layers, ListChecks, CheckCircle2, FileText, Sparkles, X } from 'lucide-react';
 import { useOutletContext } from 'react-router-dom';
 import { api } from '../../services/api';
+import './resume.css';
+import ResumeUpload from './ResumeUpload';
 
-/**
- * ResumeStudioPage — Member 3: Resume Parsing + ATS Scoring / Resume Analysis
- *
- * Dedicated Resume Analysis page matching the reference design in both Dark & Light themes.
- * Uses 100% real API data. Zero mock data.
- *
- * States:
- *   checking   — loading status
- *   incomplete — profile missing resume or JD -> shows Complete Profile Setup
- *   ready      — profile complete, no report yet -> shows Run Full ATS Analysis
- *   analyzing  — analysis in progress -> shows spinner & status
- *   success    — report available -> shows complete target design
- *   error      — shows error & retry button
- */
-export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate }) {
-  const [state, setState] = useState('checking');
-  const [report, setReport] = useState(null);
-  const [status, setStatus] = useState(null);
-  const { dashboard } = useOutletContext();
-  const dashboardData = dashboard.data;
-  const [selectedFile, setSelectedFile] = useState(null);
-  const fileInputRef = useRef(null);
-  const [error, setError] = useState('');
-  const [showJdModal, setShowJdModal] = useState(false);
-  const [showDetailsSection, setShowDetailsSection] = useState(false);
-  const [expandedMatched, setExpandedMatched] = useState(false);
-  const [expandedMissing, setExpandedMissing] = useState(false);
-
-  // File selection handler
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
-    if (!['.pdf', '.docx', '.doc'].includes(ext)) {
-      setError('Please select a valid resume document (.pdf or .docx).');
-      return;
-    }
-    setError('');
-    setSelectedFile(file);
-    if (state !== 'ready') {
-      setState('ready');
-    }
-  };
-
-  // Load status and report
-  const loadData = useCallback(async () => {
-    if (sessionId == null) return; // auth still loading
-    try {
-      setState('checking');
-      setError('');
-
-      // 1. Fetch Resume Status
-      try {
-        const statusRes = await api.getResumeStatus(sessionId);
-        setStatus(statusRes);
-      } catch (e) {
-        // Status check fallback
-      }
-
-      // 2. Try fetching existing resume report
-      try {
-        const reportRes = await api.getResumeReport(sessionId);
-        setReport(reportRes);
-        setState('success');
-      } catch {
-        // No report generated yet for current resume
-        setReport(null);
-        setState('ready');
-      }
-    } catch (err) {
-      setReport(null);
-      setError(err.message || 'Could not verify profile status.');
-      setState('error');
-    }
-  }, [sessionId]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const handleRunAnalysis = async () => {
-    if (!selectedFile && !status?.has_resume) {
-      setError('Please choose a resume file (.pdf or .docx) to analyze.');
-      return;
-    }
-    try {
-      setState('analyzing');
-      setError('');
-      setReport(null);
-      const r = await api.analyzeResume(sessionId, selectedFile);
-      dashboard.retry();
-      setReport(r);
-      setState('success');
-    } catch (err) {
-      setReport(null);
-      setError(err.message || 'Analysis failed. Please try again.');
-      setState('error');
-    }
-  };
-
-  const handleRetry = () => {
-    setError('');
-    loadData();
-  };
-
-  // Helper score categorization
-  const getScoreColor = (score) => {
-    if (score >= 75) {
-      return {
-        stroke: '#10B981',
-        text: 'text-emerald-500 dark:text-emerald-400',
-        badge: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20',
-        dot: 'bg-emerald-500',
-      };
-    }
-    if (score >= 50) {
-      return {
-        stroke: '#F59E0B',
-        text: 'text-amber-500 dark:text-amber-400',
-        badge: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
-        dot: 'bg-amber-500',
-      };
-    }
-    return {
-      stroke: '#EF4444',
-      text: 'text-rose-500 dark:text-rose-400',
-      badge: 'bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/20',
-      dot: 'bg-rose-500',
-    };
-  };
-
-  const getScoreTier = (score) => {
-    if (score >= 85) return 'Strong Match';
-    if (score >= 70) return 'Good Match';
-    if (score >= 50) return 'Moderate Match';
-    return 'Needs Improvement';
-  };
-
-  const getScoreExplanation = (score) => {
-    if (score >= 75) {
-      return 'Your resume is strongly aligned with the target job description. Maintain keyword density and highlight recent measurable accomplishments.';
-    }
-    if (score >= 50) {
-      return 'Your resume has moderate alignment with the job description. Incorporating the highlighted missing skills will significantly improve your match.';
-    }
-    return 'Your resume is partially aligned with the job description. Address the missing skills and improve key sections to increase your score.';
-  };
-
-  // Profile data values
-  const targetRole =
-    report?.analysis_metadata?.target_role ||
-    status?.target_role ||
-    dashboardData?.target_role ||
-    'Software Engineer';
-
-  const companyName = 'Not specified';
-
-  const jdText = dashboardData?.job_description || '';
-  const jdLength = jdText.length;
-
-  const scrollToSuggestions = () => {
-    const el = document.getElementById('suggestions-card');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-  };
-
-  // ---------------------------------------------------------------------------
-  // Render Non-Success States
-  // ---------------------------------------------------------------------------
-  if (state === 'checking') {
-    return (
-      <div className="max-w-[1240px] mx-auto py-20 flex flex-col items-center justify-center space-y-3 text-theme-secondary">
-        <div className="animate-spin w-8 h-8 border-3 border-[#2F6FE0] border-t-transparent rounded-full" />
-        <p className="text-sm font-medium text-theme-primary">Verifying candidate profile &amp; resume status…</p>
-      </div>
-    );
-  }
-
-  if (state === 'incomplete') {
-    return (
-      <div className="max-w-2xl mx-auto py-16 px-4">
-        {/* Breadcrumb */}
-        <div className="flex items-center space-x-2 text-xs text-theme-muted mb-6">
-          <span>Prep-Pilot</span>
-          <ChevronRight className="w-3.5 h-3.5 text-theme-muted" />
-          <span className="text-theme-primary font-semibold">Resume Analysis</span>
-        </div>
-
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-8 text-center space-y-5 shadow-2xs">
-          <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto text-amber-500">
-            <AlertTriangle className="w-7 h-7" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-theme-primary">{status?.message || 'Profile Setup Required'}</h2>
-            <p className="text-theme-secondary text-xs sm:text-sm max-w-md mx-auto mt-2 leading-relaxed">
-              Upload your resume and provide your target Job Description in Profile Setup to enable full ATS parsing and match scoring.
-            </p>
-          </div>
-          <button
-            onClick={onGoToSetup}
-            className="px-6 py-2.5 bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] hover:opacity-95 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition inline-flex items-center space-x-2 cursor-pointer"
-          >
-            <span>Complete Profile Setup</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (state === 'ready') {
-    return (
-      <div className="max-w-2xl mx-auto py-16 px-4">
-        {/* Hidden real file input */}
-        <input
-          type="file"
-          ref={fileInputRef}
-          accept=".pdf,.doc,.docx"
-          onChange={handleFileChange}
-          className="hidden"
-        />
-
-        {/* Breadcrumb */}
-        <div className="flex items-center space-x-2 text-xs text-theme-muted mb-6">
-          <span>Prep-Pilot</span>
-          <ChevronRight className="w-3.5 h-3.5 text-theme-muted" />
-          <span className="text-theme-primary font-semibold">Resume Analysis</span>
-        </div>
-
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-8 text-center space-y-6 shadow-2xs">
-          <div className="w-14 h-14 rounded-2xl bg-[#2F6FE0]/10 border border-[#2F6FE0]/20 flex items-center justify-center mx-auto text-[#2F6FE0]">
-            <Sparkles className="w-7 h-7" />
-          </div>
-          <div>
-            <h2 className="text-lg font-bold text-theme-primary">Resume ATS Analysis Studio</h2>
-            <p className="text-theme-secondary text-xs sm:text-sm max-w-md mx-auto mt-1.5 leading-relaxed">
-              Candidate profile is configured for <strong className="text-theme-primary">{targetRole}</strong>.
-              Select your resume to run deep keyword matching, gap extraction, and ATS readiness scoring against the target Job Description.
-            </p>
-          </div>
-
-          {/* Interactive File Selection Area */}
-          {selectedFile ? (
-            <div className="flex items-center justify-between p-4 bg-theme-inner border border-[#2F6FE0]/30 rounded-xl max-w-md mx-auto text-left shadow-2xs">
-              <div className="flex items-center space-x-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#2F6FE0]/15 flex items-center justify-center text-[#2F6FE0] flex-shrink-0">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-theme-primary truncate">{selectedFile.name}</div>
-                  <div className="text-[11px] text-theme-muted">
-                    {(selectedFile.size / 1024).toFixed(1)} KB • Ready for analysis
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="text-xs text-[#2F6FE0] hover:underline font-semibold ml-3 flex-shrink-0 cursor-pointer"
-              >
-                Change
-              </button>
-            </div>
-          ) : (
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="p-6 border-2 border-dashed border-theme-subtle hover:border-[#2F6FE0]/60 rounded-2xl max-w-md mx-auto cursor-pointer transition text-center space-y-2.5 bg-theme-inner/30 hover:bg-theme-inner/60 group"
-            >
-              <div className="w-11 h-11 rounded-xl bg-[#2F6FE0]/10 flex items-center justify-center text-[#2F6FE0] mx-auto group-hover:scale-105 transition-transform">
-                <Upload className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-theme-primary block">Click to choose a resume</span>
-                <p className="text-[11px] text-theme-muted mt-0.5">Supports PDF or DOCX format</p>
-              </div>
-              <span className="inline-block px-2.5 py-1 bg-theme-inner border border-theme-subtle rounded-md text-[11px] text-theme-muted font-medium">
-                No resume selected
-              </span>
-            </div>
-          )}
-
-          {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-xs max-w-md mx-auto">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <button
-              type="button"
-              onClick={handleRunAnalysis}
-              disabled={!selectedFile && !status?.has_resume}
-              className={`px-6 py-2.5 font-semibold rounded-xl shadow-xs transition inline-flex items-center space-x-2 text-xs sm:text-sm ${
-                selectedFile || status?.has_resume
-                  ? 'bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] hover:opacity-95 text-white cursor-pointer'
-                  : 'bg-theme-inner text-theme-muted border border-theme-subtle cursor-not-allowed opacity-60'
-              }`}
-            >
-              <Sparkles className="w-4 h-4" />
-              <span>Run Full ATS Analysis</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (state === 'analyzing') {
-    return (
-      <div className="max-w-2xl mx-auto py-24 px-4 text-center space-y-4">
-        <div className="animate-spin w-10 h-10 border-3 border-[#2F6FE0] border-t-transparent rounded-full mx-auto" />
-        <div>
-          <h3 className="text-lg font-bold text-theme-primary">Analyzing candidate resume…</h3>
-          <p className="text-theme-secondary text-xs sm:text-sm mt-1">
-            Cleaning text, detecting sections, matching skills against JD, and calculating weighted ATS compatibility score.
-          </p>
-        </div>
-      </div>
-    );
-  }
-
-  if (state === 'error') {
-    return (
-      <div className="max-w-2xl mx-auto py-16 px-4">
-        <div className="bg-theme-surface border border-rose-500/30 rounded-[16px] p-8 text-center space-y-4 shadow-2xs">
-          <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mx-auto text-rose-500">
-            <XCircle className="w-6 h-6" />
-          </div>
-          <div>
-            <h3 className="text-base font-bold text-theme-primary">Analysis Encountered an Issue</h3>
-            <p className="text-xs sm:text-sm text-rose-500 dark:text-rose-400 mt-1">{error}</p>
-          </div>
-          <button
-            onClick={handleRetry}
-            className="px-4 py-2 bg-theme-inner hover:bg-theme-elevated text-theme-primary border border-theme-subtle text-xs font-semibold rounded-xl transition inline-flex items-center space-x-1.5 cursor-pointer"
-          >
-            <RotateCw className="w-3.5 h-3.5" />
-            <span>Retry Analysis</span>
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // ---------------------------------------------------------------------------
-  // Success State — Structured Data Mapping
-  // ---------------------------------------------------------------------------
-  const atsScore = report?.ats_score ?? 0;
-  const scoreColor = getScoreColor(atsScore);
-  const scoreTier = getScoreTier(atsScore);
-  const scoreExplanation = getScoreExplanation(atsScore);
-
-  const bd = report?.score_breakdown || {};
-  const gaps = report?.skill_gaps || {};
-  const matched = gaps.matched || gaps.matched_skills || [];
-  const missing = gaps.missing || gaps.missing_skills || [];
-  const underrepresented = gaps.underrepresented || report?.underrepresented_skills || [];
-  const missingDetails = gaps.missing_details || [];
-  const needsImprovement = gaps.needs_improvement || [];
-  const skillCoverage = gaps.skill_coverage || {};
-  const categoryBreakdown = gaps.category_breakdown || {};
-  const coveragePct = skillCoverage.overall_percentage ?? null;
-  const suggestions = report?.suggestions || [];
-
-  // Breakdown metrics
-  const tfidfVal = bd.text_similarity ?? 0;
-  const skillVal = bd.skill_match ?? 0;
-  const structVal = bd.resume_structure ?? 0;
-  const compVal = bd.completeness ?? 0;
-
-  // Percentage for progress bars
-  const tfidfPct = Math.min((tfidfVal / 60) * 100, 100);
-  const skillPct = Math.min((skillVal / 25) * 100, 100);
-  const structPct = Math.min((structVal / 10) * 100, 100);
-  const compPct = Math.min((compVal / 5) * 100, 100);
-
-  // SVG Gauge calculations (clean thin ring)
-  const radius = 50;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (Math.min(atsScore, 100) / 100) * circumference;
-
-  // Primary recommendation text
-  const primaryRecommendation =
-    suggestions.length > 0
-      ? suggestions[0]
-      : 'Your resume demonstrates solid fundamentals. Focus on adding missing skills, quantifying your achievements, and using relevant keywords from the JD to improve your match score.';
-
-  const displayedMatched = expandedMatched ? matched : matched.slice(0, 8);
-  const displayedMissing = expandedMissing ? missing : missing.slice(0, 8);
-
+function Hero() {
   return (
-    <div className="max-w-[1240px] mx-auto space-y-4 sm:space-y-5 pb-8">
-      {/* Hidden file input for Upload New Resume */}
-      <input
-        type="file"
-        ref={fileInputRef}
-        accept=".pdf,.doc,.docx"
-        onChange={handleFileChange}
-        className="hidden"
-      />
-
-      {/* ------------------------------------------------------------------- */}
-      {/* 1. Breadcrumb + Upload New Resume */}
-      {/* ------------------------------------------------------------------- */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center space-x-2 text-xs text-theme-muted">
-          <span className="hover:text-theme-secondary transition cursor-default">Prep-Pilot</span>
-          <ChevronRight className="w-3.5 h-3.5 text-theme-muted" />
-          <span className="text-theme-primary font-semibold">Resume Analysis</span>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="self-start sm:self-auto px-3.5 py-1.5 bg-theme-surface hover:bg-theme-elevated text-theme-primary border border-theme-subtle rounded-xl text-xs font-semibold transition flex items-center space-x-2 shadow-2xs cursor-pointer"
-        >
-          <Upload className="w-3.5 h-3.5 text-theme-muted" />
-          <span>Upload New Resume</span>
-        </button>
-      </div>
-
-      {/* ------------------------------------------------------------------- */}
-      {/* 2. Large Resume Analysis Hero Card */}
-      {/* ------------------------------------------------------------------- */}
-      <div className="relative overflow-hidden min-h-[195px] lg:h-[195px] bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-purple-50/60 dark:from-[#0B132B]/80 dark:via-[#111C35]/70 dark:to-[#181533]/80 border border-theme-subtle rounded-[16px] p-6 sm:px-7 sm:py-6 shadow-2xs flex items-center">
+      <div className="resume-hero relative overflow-hidden min-h-[195px] lg:h-[195px] bg-gradient-to-r from-blue-50/70 via-indigo-50/40 to-purple-50/60 border border-theme-subtle rounded-[16px] p-6 sm:px-7 sm:py-6 shadow-2xs flex items-center">
         {/* Soft radial background glow */}
-        <div className="absolute -top-12 -right-12 w-64 h-64 bg-[#2F6FE0]/[0.08] rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 left-1/3 w-48 h-48 bg-[#7B3FF2]/[0.08] rounded-full blur-2xl pointer-events-none" />
+        <div className="absolute -top-12 -right-12 w-64 h-64 bg-[color:rgb(var(--hero-blue))]/[0.08] rounded-full dark:hidden blur-3xl pointer-events-none" />
+        <div className="absolute -bottom-10 left-1/3 w-48 h-48 bg-[color:rgb(var(--hero-purple))]/[0.08] rounded-full dark:hidden blur-2xl pointer-events-none" />
 
         <div className="relative w-full flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           {/* Hero Left Content */}
           <div className="max-w-xl space-y-2.5">
-            <div className="inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-[#2F6FE0]/10 border border-[#2F6FE0]/25 text-[#2F6FE0] dark:text-[#5B95F5] text-[11px] font-semibold">
+            <div className="hero-badge inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full bg-[color:rgb(var(--hero-blue))]/10 border border-[color:rgb(var(--hero-blue))]/25 text-[color:rgb(var(--hero-blue))] text-[11px] font-semibold">
               <FileText className="w-3.5 h-3.5" />
               <span>Resume Analysis</span>
             </div>
 
             <h1 className="text-2xl sm:text-[26px] lg:text-[28px] font-extrabold tracking-tight text-theme-primary leading-tight">
               Make Your Resume{' '}
-              <span className="bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] bg-clip-text text-transparent">
+              <span className="bg-gradient-to-r from-[color:rgb(var(--hero-blue))] to-[color:rgb(var(--hero-purple))] bg-clip-text text-transparent">
                 Stand Out
               </span>
             </h1>
@@ -477,8 +38,8 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
             <div className="w-[92px] h-[122px] bg-theme-surface border border-theme-subtle rounded-xl p-2.5 shadow-sm -rotate-6 hover:rotate-0 transition-transform duration-300 flex flex-col justify-between flex-shrink-0">
               <div className="space-y-1.5">
                 <div className="flex items-center space-x-1.5">
-                  <div className="w-4 h-4 rounded bg-[#2F6FE0]/15 flex items-center justify-center">
-                    <span className="text-[7px] font-extrabold text-[#2F6FE0]">CV</span>
+                  <div className="w-4 h-4 rounded bg-[color:rgb(var(--hero-blue))]/15 flex items-center justify-center">
+                    <span className="text-[7px] font-extrabold text-[color:rgb(var(--hero-blue))]">CV</span>
                   </div>
                   <span className="text-[9px] font-bold text-theme-primary">Your Resume</span>
                 </div>
@@ -496,14 +57,14 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
 
             {/* Connecting Arrow */}
             <div className="flex flex-col items-center">
-              <span className="text-xs font-bold text-[#2F6FE0]/60 select-none">→</span>
+              <span className="hero-arrow text-xs font-bold text-[color:rgb(var(--hero-blue))]/60 select-none">→</span>
             </div>
 
             {/* 2. AI Analysis Central Hub */}
             <div className="relative flex flex-col items-center justify-center flex-shrink-0">
-              <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-[#2F6FE0] to-[#7B3FF2] text-white p-[2px] shadow-sm flex items-center justify-center flex-shrink-0">
+              <div className="w-14 h-14 rounded-full bg-gradient-to-tr from-[color:rgb(var(--hero-blue))] to-[color:rgb(var(--hero-purple))] text-white p-[2px] shadow-sm flex items-center justify-center flex-shrink-0">
                 <div className="w-full h-full rounded-full bg-theme-surface flex flex-col items-center justify-center">
-                  <Sparkles className="w-4 h-4 text-[#7B3FF2]" />
+                  <Sparkles className="w-4 h-4 text-[color:rgb(var(--hero-purple))]" />
                   <span className="text-[8px] font-bold text-theme-primary leading-none mt-0.5">AI</span>
                   <span className="text-[7px] text-theme-muted leading-none mt-0.5">Analysis</span>
                 </div>
@@ -512,7 +73,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
 
             {/* Connecting Arrow */}
             <div className="flex flex-col items-center">
-              <span className="text-xs font-bold text-[#7B3FF2]/60 select-none">→</span>
+              <span className="hero-arrow text-xs font-bold text-[color:rgb(var(--hero-purple))]/60 select-none">→</span>
             </div>
 
             {/* 3. Output Checklist Card */}
@@ -522,11 +83,11 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
                   <CheckCircle2 className="w-3 h-3 flex-shrink-0" />
                   <span className="text-theme-primary">ATS Score</span>
                 </div>
-                <div className="flex items-center space-x-1.5 text-[10px] font-semibold text-[#2F6FE0]">
+                <div className="flex items-center space-x-1.5 text-[10px] font-semibold text-[color:rgb(var(--hero-blue))]">
                   <CheckCircle2 className="w-3 h-3 flex-shrink-0" />
                   <span className="text-theme-primary">Skill Match</span>
                 </div>
-                <div className="flex items-center space-x-1.5 text-[10px] font-semibold text-[#7B3FF2]">
+                <div className="flex items-center space-x-1.5 text-[10px] font-semibold text-[color:rgb(var(--hero-purple))]">
                   <CheckCircle2 className="w-3 h-3 flex-shrink-0" />
                   <span className="text-theme-primary">Suggestions</span>
                 </div>
@@ -534,7 +95,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
 
               {/* Playful callout badge */}
               <div className="absolute -top-3.5 -right-2">
-                <span className="text-[9px] font-bold text-[#7B3FF2] dark:text-[#A78BFA] whitespace-nowrap bg-theme-surface px-2 py-0.5 rounded-md border border-[#7B3FF2]/30 shadow-2xs">
+                <span className="text-[9px] font-bold text-[color:rgb(var(--hero-purple))] dark:text-[color:rgb(var(--hero-purple))] whitespace-nowrap bg-theme-surface px-2 py-0.5 rounded-md border border-[color:rgb(var(--hero-purple))]/30 shadow-2xs">
                   Better Opportunities Ahead ↗
                 </span>
               </div>
@@ -542,580 +103,441 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
           </div>
         </div>
       </div>
-
-      {/* ------------------------------------------------------------------- */}
-      {/* 3. Profile / JD Information Strip */}
-      {/* ------------------------------------------------------------------- */}
-      <div className="bg-theme-surface border border-theme-subtle rounded-[14px] p-4 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-4 shadow-2xs">
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-theme-subtle flex-1">
-          {/* Target Role */}
-          <div className="flex items-center space-x-3 pr-4 py-1.5 md:py-0">
-            <div className="w-[38px] h-[38px] rounded-xl bg-[#2F6FE0]/10 border border-[#2F6FE0]/20 flex items-center justify-center text-[#2F6FE0] flex-shrink-0">
-              <Code className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[10px] font-semibold text-theme-muted uppercase tracking-wider">Target Role</div>
-              <div className="text-xs sm:text-[13px] font-bold text-theme-primary truncate">{targetRole}</div>
-            </div>
-          </div>
-
-          {/* Company */}
-          <div className="flex items-center space-x-3 px-0 md:px-4 py-1.5 md:py-0">
-            <div className="w-[38px] h-[38px] rounded-xl bg-[#2F6FE0]/10 border border-[#2F6FE0]/20 flex items-center justify-center text-[#2F6FE0] flex-shrink-0">
-              <Building2 className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[10px] font-semibold text-theme-muted uppercase tracking-wider">Company</div>
-              <div className="text-xs sm:text-[13px] font-bold text-theme-primary truncate">{companyName}</div>
-            </div>
-          </div>
-
-          {/* Job Description */}
-          <div className="flex items-center space-x-3 px-0 md:px-4 py-1.5 md:py-0">
-            <div className="w-[38px] h-[38px] rounded-xl bg-[#2F6FE0]/10 border border-[#2F6FE0]/20 flex items-center justify-center text-[#2F6FE0] flex-shrink-0">
-              <FileText className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-[10px] font-semibold text-theme-muted uppercase tracking-wider">Job Description</div>
-              <div className="text-xs sm:text-[13px] font-bold text-theme-primary truncate">
-                {jdLength > 0 ? `Attached (${jdLength.toLocaleString()} characters)` : 'Attached (text loaded)'}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* View JD Button */}
-        <div className="pl-0 md:pl-4 flex items-center justify-end">
-          <button
-            onClick={() => setShowJdModal(true)}
-            className="w-full md:w-auto px-4 py-2 bg-theme-inner hover:bg-theme-elevated text-theme-primary border border-theme-subtle rounded-xl text-xs font-semibold transition flex items-center justify-center space-x-1.5 shadow-2xs flex-shrink-0 cursor-pointer"
-          >
-            <span>View JD</span>
-          </button>
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------------- */}
-      {/* 4. Main Analysis Area: 2 Columns */}
-      {/* ------------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.8fr)_minmax(330px,0.8fr)] gap-4 sm:gap-5 items-stretch">
-        {/* LEFT / MAIN CARD: ATS Match Score & Breakdown */}
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-5 sm:p-6 shadow-2xs flex flex-col justify-between space-y-5">
-          {/* Top: Score Gauge & Tier */}
-          <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-base font-bold text-theme-primary tracking-tight">ATS Match Score</h3>
-              <button
-                onClick={handleRunAnalysis}
-                className="px-2.5 py-1 bg-theme-inner hover:bg-theme-elevated text-theme-secondary hover:text-theme-primary border border-theme-subtle rounded-lg text-[11px] font-medium transition flex items-center space-x-1 cursor-pointer"
-                title="Re-run the ATS parsing and matching pipeline"
-              >
-                <RotateCw className="w-3 h-3" />
-                <span>Re-analyse</span>
-              </button>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-6 pt-1">
-              {/* Circular Gauge */}
-              <div className="relative w-32 h-32 flex-shrink-0 flex items-center justify-center">
-                <svg className="w-32 h-32 -rotate-90" viewBox="0 0 120 120">
-                  {/* Background Track */}
-                  <circle
-                    cx="60"
-                    cy="60"
-                    r={radius}
-                    stroke="currentColor"
-                    strokeWidth="7"
-                    className="text-theme-inner fill-none"
-                  />
-                  {/* Animated Value Arc */}
-                  <circle
-                    cx="60"
-                    cy="60"
-                    r={radius}
-                    stroke={scoreColor.stroke}
-                    strokeWidth="7"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={strokeDashoffset}
-                    strokeLinecap="round"
-                    className="fill-none transition-all duration-1000 ease-out"
-                  />
-                </svg>
-                {/* Score Number in Center */}
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-3xl font-extrabold tracking-tight text-theme-primary">
-                    {atsScore}
-                  </span>
-                  <span className="text-[10px] font-bold text-theme-muted uppercase tracking-wider -mt-0.5">
-                    / 100
-                  </span>
-                </div>
-              </div>
-
-              {/* Score Info & Tier */}
-              <div className="space-y-2 text-center sm:text-left flex-1 min-w-0">
-                <div className={`inline-flex items-center space-x-1.5 px-2.5 py-0.5 rounded-full border text-xs font-semibold ${scoreColor.badge}`}>
-                  <span className={`w-1.5 h-1.5 rounded-full ${scoreColor.dot}`} />
-                  <span className={scoreColor.text}>{scoreTier}</span>
-                </div>
-                <p className="text-xs text-theme-secondary leading-relaxed pt-1">
-                  {scoreExplanation}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Divider */}
-          <div className="border-t border-theme-subtle" />
-
-          {/* Bottom: Score Breakdown with 4 Horizontal Progress Bars */}
-          <div className="space-y-3">
-            <h4 className="text-xs sm:text-sm font-bold text-theme-primary">Score Breakdown</h4>
-
-            <div className="space-y-2.5">
-              {/* 1. TF-IDF Similarity (60%) */}
-              <div className="space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-medium text-theme-secondary">TF-IDF Similarity</span>
-                  <span className="font-semibold text-theme-primary">
-                    {tfidfVal} <span className="text-theme-muted font-normal text-[11px]">/ 60</span>
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-theme-inner rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#2F6FE0] rounded-full transition-all duration-700 ease-out"
-                    style={{ width: `${tfidfPct}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* 2. Skill Match (25%) */}
-              <div className="space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-medium text-theme-secondary">Skill Match</span>
-                  <span className="font-semibold text-theme-primary">
-                    {skillVal} <span className="text-theme-muted font-normal text-[11px]">/ 25</span>
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-theme-inner rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-[#7B3FF2] rounded-full transition-all duration-700 ease-out"
-                    style={{ width: `${skillPct}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* 3. Structure (10%) */}
-              <div className="space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-medium text-theme-secondary">Structure</span>
-                  <span className="font-semibold text-theme-primary">
-                    {structVal} <span className="text-theme-muted font-normal text-[11px]">/ 10</span>
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-theme-inner rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-teal-500 rounded-full transition-all duration-700 ease-out"
-                    style={{ width: `${structPct}%` }}
-                  />
-                </div>
-              </div>
-
-              {/* 4. Completeness (5%) */}
-              <div className="space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-medium text-theme-secondary">Completeness</span>
-                  <span className="font-semibold text-theme-primary">
-                    {compVal} <span className="text-theme-muted font-normal text-[11px]">/ 5</span>
-                  </span>
-                </div>
-                <div className="w-full h-1.5 bg-theme-inner rounded-full overflow-hidden">
-                  <div
-                    className="h-full bg-emerald-500 rounded-full transition-all duration-700 ease-out"
-                    style={{ width: `${compPct}%` }}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* RIGHT CARD: AI Recommendation */}
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-5 sm:p-6 shadow-2xs flex flex-col justify-between h-full space-y-5">
-          <div className="space-y-4">
-            <div className="flex items-center space-x-2 text-[#7B3FF2] dark:text-purple-400">
-              <Sparkles className="w-4 h-4" />
-              <h3 className="text-base font-bold text-theme-primary tracking-tight">AI Recommendation</h3>
-            </div>
-
-            <div className="flex items-start space-x-3 pt-1">
-              <div className="w-8 h-8 rounded-xl bg-[#7B3FF2]/10 border border-[#7B3FF2]/20 flex items-center justify-center flex-shrink-0 text-[#7B3FF2] mt-0.5">
-                <Lightbulb className="w-4 h-4" />
-              </div>
-              <div className="space-y-2 flex-1">
-                <p className="text-xs sm:text-[13px] text-theme-secondary leading-relaxed">
-                  {primaryRecommendation}
-                </p>
-                {suggestions.length > 1 && (
-                  <p className="text-[11px] text-theme-muted italic">
-                    +{suggestions.length - 1} additional tailored recommendation{suggestions.length > 2 ? 's' : ''} available below.
-                  </p>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {/* Action CTA Button */}
-          <div className="mt-auto pt-4">
-            <button
-              onClick={scrollToSuggestions}
-              className="w-full py-2.5 bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] hover:opacity-95 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition flex items-center justify-center space-x-2 cursor-pointer"
-            >
-              <span>View All Suggestions</span>
-              <ArrowRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ------------------------------------------------------------------- */}
-      {/* 5. Bottom Content: Three Equal Columns */}
-      {/* ------------------------------------------------------------------- */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-5 items-stretch">
-        {/* 1. Matched Skills Card */}
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-5 shadow-2xs flex flex-col justify-between space-y-3.5">
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-500" />
-                <h4 className="text-sm font-bold text-theme-primary">
-                  Matched Skills ({matched.length})
-                </h4>
-              </div>
-              {coveragePct !== null && (
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  {coveragePct}% Coverage
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-theme-muted">
-              These skills are present in your resume and match the JD.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {matched.length > 0 ? (
-              <>
-                {displayedMatched.map((s, i) => {
-                  const skillName = typeof s === 'string' ? s : s.skill;
-                  return (
-                    <span
-                      key={i}
-                      className="bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border border-emerald-500/20 px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center space-x-1"
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 mr-1.5" />
-                      <span>{skillName}</span>
-                    </span>
-                  );
-                })}
-                {matched.length > 8 && (
-                  <button
-                    onClick={() => setExpandedMatched(!expandedMatched)}
-                    className="text-xs text-[#2F6FE0] dark:text-blue-400 font-semibold px-2 py-1 hover:underline cursor-pointer"
-                  >
-                    {expandedMatched ? 'Show less' : `+${matched.length - 8} more`}
-                  </button>
-                )}
-              </>
-            ) : (
-              <span className="text-theme-muted italic text-xs">No explicit matching skills found.</span>
-            )}
-          </div>
-        </div>
-
-        {/* 2. Missing Skills Card */}
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-5 shadow-2xs flex flex-col justify-between space-y-3.5">
-          <div className="space-y-1">
-            <div className="flex items-center space-x-2">
-              <XCircle className="w-4 h-4 text-rose-500" />
-              <h4 className="text-sm font-bold text-theme-primary">
-                Missing Skills ({missing.length})
-              </h4>
-            </div>
-            <p className="text-xs text-theme-muted">
-              Prioritized skills required by the target job description.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            {missing.length > 0 ? (
-              <>
-                {displayedMissing.map((s, i) => {
-                  const skillName = typeof s === 'string' ? s : s.skill;
-                  const detail = missingDetails.find((d) => (d.skill || d) === skillName);
-                  const priority = detail?.priority || s.priority || 'Medium';
-                  const category = detail?.category || s.category;
-
-                  return (
-                    <span
-                      key={i}
-                      className="bg-rose-500/10 text-rose-700 dark:text-rose-300 border border-rose-500/20 px-2 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5"
-                      title={category ? `Category: ${category}` : undefined}
-                    >
-                      <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                      <span>{skillName}</span>
-                      <span
-                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
-                          priority === 'High'
-                            ? 'bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-500/30'
-                            : priority === 'Low'
-                            ? 'bg-slate-500/15 text-slate-600 dark:text-slate-400 border border-slate-500/20'
-                            : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30'
-                        }`}
-                      >
-                        {priority}
-                      </span>
-                    </span>
-                  );
-                })}
-                {missing.length > 8 && (
-                  <button
-                    onClick={() => setExpandedMissing(!expandedMissing)}
-                    className="text-xs text-[#2F6FE0] dark:text-blue-400 font-semibold px-2 py-1 hover:underline cursor-pointer"
-                  >
-                    {expandedMissing ? 'Show less' : `+${missing.length - 8} more`}
-                  </button>
-                )}
-              </>
-            ) : (
-              <span className="text-emerald-600 dark:text-emerald-400 font-medium text-xs">
-                ✓ All required skills matched.
-              </span>
-            )}
-          </div>
-        </div>
-
-        {/* 3. Suggestions Card */}
-        <div id="suggestions-card" className="bg-theme-surface border border-theme-subtle rounded-[16px] p-5 shadow-2xs flex flex-col justify-between space-y-3.5">
-          <div className="space-y-1">
-            <div className="flex items-center space-x-2">
-              <Info className="w-4 h-4 text-[#2F6FE0]" />
-              <h4 className="text-sm font-bold text-theme-primary">Suggestions</h4>
-            </div>
-            <p className="text-xs text-theme-muted">
-              Actionable recommendations for a better resume.
-            </p>
-          </div>
-
-          <div className="space-y-2.5 pt-1">
-            {suggestions.length > 0 ? (
-              suggestions.map((s, i) => (
-                <div key={i} className="flex items-start space-x-2.5 text-xs text-theme-secondary leading-relaxed bg-theme-inner/40 dark:bg-theme-inner/20 border border-theme-subtle/70 rounded-xl p-2.5">
-                  <TrendingUp className="w-3.5 h-3.5 text-[#2F6FE0] flex-shrink-0 mt-0.5" />
-                  <span>{s}</span>
-                </div>
-              ))
-            ) : (
-              <div className="text-xs text-theme-muted italic">
-                No actionable improvement suggestions generated. Resume matches target requirements.
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* 5b. Needs Improvement / Under-represented Skills Section */}
-      {underrepresented.length > 0 && (
-        <div className="bg-theme-surface border border-amber-500/25 rounded-[16px] p-4.5 sm:p-5 shadow-2xs space-y-2.5">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
-            <div className="flex items-center space-x-2">
-              <AlertCircle className="w-4 h-4 text-amber-500" />
-              <h4 className="text-xs sm:text-sm font-bold text-theme-primary">
-                Skills Needing Stronger Evidence ({underrepresented.length})
-              </h4>
-            </div>
-            <span className="text-[11px] text-theme-muted">
-              Mentioned in summary or header without supporting project or work experience
-            </span>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 pt-0.5">
-            {underrepresented.map((s, i) => {
-              const name = typeof s === 'string' ? s : s.skill;
-              return (
-                <span
-                  key={i}
-                  className="bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/25 px-2.5 py-1 rounded-full text-xs font-medium inline-flex items-center gap-1.5"
-                  title="Add project or work experience bullet points demonstrating practical usage."
-                >
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                  <span>{name}</span>
-                  <span className="text-[9px] font-semibold text-amber-600/90 dark:text-amber-400/90 uppercase tracking-wider">
-                    Needs Evidence
-                  </span>
-                </span>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ------------------------------------------------------------------- */}
-      {/* 6. Technical Drilldown Toggle */}
-      {/* ------------------------------------------------------------------- */}
-      <div className="pt-2 text-center">
-        <button
-          onClick={() => setShowDetailsSection(!showDetailsSection)}
-          className="text-xs font-semibold text-theme-muted hover:text-theme-primary transition inline-flex items-center space-x-1.5 cursor-pointer py-1.5 px-3 rounded-lg hover:bg-theme-inner"
-        >
-          <span>
-            {showDetailsSection
-              ? 'Hide Detailed Quality Checks & Extracted Data'
-              : 'View Detailed Quality Checks & Extracted Data →'}
-          </span>
-          {showDetailsSection && (
-            <ArrowRight className="w-3.5 h-3.5 rotate-90 transition-transform duration-200" />
-          )}
-        </button>
-
-        {showDetailsSection && (
-          <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-5 p-6 bg-theme-surface border border-theme-subtle rounded-[16px] text-left shadow-2xs animate-in fade-in duration-200">
-            {/* Quality Checks */}
-            <div className="space-y-3">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-theme-primary flex items-center space-x-2">
-                <CheckCircle2 className="w-4 h-4 text-[#2F6FE0]" />
-                <span>Resume Quality Issues ({(report?.resume_issues || []).length})</span>
-              </h5>
-              <div className="space-y-2">
-                {(report?.resume_issues || []).length === 0 ? (
-                  <p className="text-xs text-emerald-600 dark:text-emerald-400">✓ No ATS structure or formatting issues detected.</p>
-                ) : (
-                  report.resume_issues.map((issue, idx) => (
-                    <div key={idx} className="p-2.5 rounded-xl bg-theme-inner border border-theme-subtle text-xs space-y-1">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-theme-primary uppercase text-[10px]">{issue.severity}</span>
-                        {issue.section && <span className="text-theme-muted text-[10px]">{issue.section}</span>}
-                      </div>
-                      <p className="text-theme-secondary">{issue.message}</p>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Extracted Education & Experience */}
-            <div className="space-y-3">
-              <h5 className="text-xs font-bold uppercase tracking-wider text-theme-primary flex items-center space-x-2">
-                <GraduationCap className="w-4 h-4 text-[#2F6FE0]" />
-                <span>Extracted Credentials</span>
-              </h5>
-              <div className="space-y-2">
-                <div className="p-2.5 rounded-xl bg-theme-inner border border-theme-subtle text-xs">
-                  <span className="font-semibold text-theme-primary block mb-1">Education Records:</span>
-                  {(report?.parsed_education || []).length > 0 ? (
-                    report.parsed_education.map((e, idx) => (
-                      <div key={idx} className="text-theme-secondary text-[11px] py-0.5">
-                        • {e.degree || e.raw_line} {e.institution ? `(${e.institution})` : ''}
-                      </div>
-                    ))
-                  ) : (
-                    <span className="text-theme-muted italic text-[11px]">No formal education records parsed.</span>
-                  )}
-                </div>
-
-                <div className="p-2.5 rounded-xl bg-theme-inner border border-theme-subtle text-xs">
-                  <span className="font-semibold text-theme-primary block mb-1">Experience Entries:</span>
-                  {(report?.parsed_experience || []).length > 0 ? (
-                    report.parsed_experience.map((e, idx) => (
-                      <div key={idx} className="text-theme-secondary text-[11px] py-0.5">
-                        • {e.role || 'Role'} {e.company ? `@ ${e.company}` : ''}
-                      </div>
-                    ))
-                  ) : (
-                    <span className="text-theme-muted italic text-[11px]">No formal experience entries parsed.</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* 3. Category Breakdown */}
-            {Object.keys(categoryBreakdown).length > 0 && (
-              <div className="md:col-span-2 space-y-3 pt-3 border-t border-theme-subtle">
-                <h5 className="text-xs font-bold uppercase tracking-wider text-theme-primary flex items-center space-x-2">
-                  <Code className="w-4 h-4 text-[#2F6FE0]" />
-                  <span>Skill Category Coverage</span>
-                </h5>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {Object.entries(categoryBreakdown).map(([cat, data], idx) => (
-                    <div key={idx} className="p-3 rounded-xl bg-theme-inner border border-theme-subtle text-xs space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-theme-primary truncate">{cat}</span>
-                        <span className="font-bold text-[#2F6FE0] text-[11px]">
-                          {data.coverage_percentage ?? 0}%
-                        </span>
-                      </div>
-                      <div className="w-full h-1.5 bg-theme-surface rounded-full overflow-hidden">
-                        <div
-                          className="h-full bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] rounded-full"
-                          style={{ width: `${Math.min(data.coverage_percentage ?? 0, 100)}%` }}
-                        />
-                      </div>
-                      <div className="flex items-center justify-between text-[10px] text-theme-muted">
-                        <span>{data.matched} matched</span>
-                        <span>{data.missing} missing</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
-      {/* ------------------------------------------------------------------- */}
-      {/* 7. View JD Modal */}
-      {/* ------------------------------------------------------------------- */}
-      {showJdModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-theme-surface border border-theme-subtle rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl animate-in fade-in zoom-in duration-150">
-            {/* Modal Header */}
-            <div className="p-5 border-b border-theme-subtle flex items-center justify-between">
-              <div className="flex items-center space-x-2">
-                <FileText className="w-5 h-5 text-indigo-500" />
-                <h3 className="text-base font-bold text-theme-primary">Target Job Description</h3>
-              </div>
-              <button
-                onClick={() => setShowJdModal(false)}
-                className="p-1 rounded-lg text-theme-muted hover:text-theme-primary hover:bg-theme-inner transition cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Body */}
-            <div className="p-6 overflow-y-auto space-y-4">
-              <div className="flex items-center justify-between text-xs text-theme-muted">
-                <span>Role: <strong className="text-theme-primary">{targetRole}</strong></span>
-                <span>{jdLength.toLocaleString()} characters</span>
-              </div>
-              <div className="bg-theme-inner border border-theme-subtle rounded-xl p-4 text-xs sm:text-sm text-theme-secondary whitespace-pre-wrap leading-relaxed font-mono">
-                {jdText || 'No Job Description text found in profile.'}
-              </div>
-            </div>
-
-            {/* Modal Footer */}
-            <div className="p-4 border-t border-theme-subtle flex justify-end">
-              <button
-                onClick={() => setShowJdModal(false)}
-                className="px-4 py-2 bg-theme-inner hover:bg-theme-elevated text-theme-primary border border-theme-subtle rounded-lg text-xs font-semibold transition cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
   );
+}
+
+const parts = [
+  ['skill_match', 'Skill match', 60],
+  ['text_similarity', 'Text relevance', 20],
+  ['resume_structure', 'Structure', 12],
+  ['completeness', 'Completeness', 8],
+];
+
+function Score({ report, run }) {
+  const score = report.ats_score;
+  const [tone, verdict, summary] = score >= 75
+    ? ['good', 'Strong', 'Your resume aligns closely with this role.']
+    : score >= 50
+      ? ['fair', 'Fair', 'Your resume covers some of the role’s requirements.']
+      : ['poor', 'Needs improvement', 'Your resume shows limited alignment with this role.'];
+  return (
+    <section className="panel score">
+      <h2><Gauge size={19} />Resume score</h2>
+      <button onClick={run}>Re-analyse</button>
+      <div className="score-summary">
+        <div className={'score-ring ' + tone}>
+          <svg viewBox="0 0 120 120" aria-hidden="true">
+            <circle cx="60" cy="60" r="54" />
+            {score > 0 && <circle cx="60" cy="60" r="54" pathLength="100" strokeDasharray={score + ' 100'} />}
+          </svg>
+          <strong>{score}</strong><span>/ 100</span>
+        </div>
+        <div>
+          <h3 className={tone}>{verdict}</h3>
+          <p>{summary}</p>
+        </div>
+      </div>
+      <h2><BarChart3 size={19} />Score breakdown</h2>
+      <div className="breakdown">
+        {parts.map(([key, label, max]) => {
+          const points = report.score_breakdown?.[key] ?? 0;
+          return <div className={'part ' + key} key={key}>
+            <span>{label}</span>
+            <div className="track"><div style={{ width: (100 * points / max) + '%' }} /></div>
+            <span><b>{points}</b> / {max}</span>
+          </div>;
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Skills({ gaps }) {
+  const matched = gaps.matched_skills ?? gaps.matched ?? [];
+  const missing = gaps.missing_skills ?? gaps.missing ?? [];
+  const total = matched.length + missing.length;
+  const priorities = new Map(gaps.missing_details?.map(item => [item.skill, item.priority]));
+  return <section className="panel">
+    <h2><Layers size={19} />Skills</h2>
+    {total === 0 ? <p>No skills recognised in the job description.</p> : <>
+      <p>{matched.length} of {total} matched · {Number((100 * matched.length / total).toFixed(1))}% coverage</p>
+      {['Matched', 'Missing'].map((label, i) => {
+        const skills = i ? missing : matched;
+        return <div className="group" key={label}>
+          <h3 className={i ? 'poor' : 'good'}>{label} ({skills.length})</h3>
+          <ul className={'chips ' + (i ? 'missing' : 'matched')}>{skills.map(skill => <li key={skill}>
+            {i ? <X size={14} /> : <Check size={14} />}
+            {skill}{priorities.get(skill) && <span> · {priorities.get(skill).toLowerCase()} priority</span>}
+          </li>)}</ul>
+        </div>;
+      })}
+    </>}
+  </section>;
+}
+
+function Coverage({ categories }) {
+  if (!Object.keys(categories).length) return null;
+  return <section className="panel coverage">
+    <h2>Coverage by category</h2>
+    <div className="coverage-grid">
+      {Object.entries(categories).sort(([a], [b]) => a.localeCompare(b)).map(([name, data]) =>
+        <div className="category" key={name}>
+          <span>{name}</span>
+          <div className="track"><div style={{ width: data.coverage_percentage + '%' }} /></div>
+          <span>{data.coverage_percentage}%</span>
+        </div>)}
+    </div>
+  </section>;
+}
+
+function Improvements({ report }) {
+  const actions = report.analysis_metadata?.actions ?? [...new Set(report.suggestions)].map(advice => ({ advice }));
+  return <section className="panel improvements">
+    <h2><ListChecks size={19} />What to improve</h2>
+    {actions.length ? <ol>{actions.slice(0, 3).map(({ title, advice, part }, index) =>
+      <li key={advice}>
+        <span className="step">{index + 1}</span>
+        <div>
+          <div className="action-heading"><h3>{title}</h3>{part && <span>{part}</span>}</div>
+          <p>{advice}</p>
+        </div>
+      </li>
+    )}</ol> : <p>No specific improvements identified.</p>}
+  </section>;
+}
+
+function Recommendation({ reading }) {
+  return <section className="panel reading">
+    <h2><Compass size={19} />Recommendation</h2>
+    <dl>
+      {[['Strongest evidence', reading.strength], ['Biggest gap', reading.gap], ['First step', reading.first]]
+        .map(([label, text]) => <div key={label}><dt>{label}</dt><dd>{text}</dd></div>)}
+    </dl>
+  </section>;
+}
+
+function Fields({ rows }) {
+  return <dl className="resume-fields">
+    {rows.filter(([, value]) => value != null && value !== '').map(([label, value]) =>
+      <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+  </dl>;
+}
+
+function ProfileDetails({ report }) {
+  const meta = report.analysis_metadata ?? {};
+  const contact = meta.contact_info ?? {};
+  const time = meta.analyzed_at || report.analyzed_at;
+  const rows = [
+    ['Email', contact.email],
+    ['Phone', contact.phone],
+    ['Links', contact.links?.length ? contact.links.map(link =>
+      <a key={link} href={/^https?:\/\//i.test(link) ? link : 'https://' + link}
+        target="_blank" rel="noopener noreferrer">{link}</a>) : null],
+    ['Summary', meta.summary],
+    ['Target role', meta.target_role],
+    ['Resume', meta.resume_filename],
+    ['File format', meta.resume_format?.toUpperCase()],
+    ['Analysed', time && new Date(/(Z|[+-]\d\d:\d\d)$/.test(time) ? time : time + 'Z').toLocaleString()],
+  ];
+  return <Fields rows={rows} />;
+}
+
+function RoleDetails({ report }) {
+  const meta = report.analysis_metadata ?? {};
+  const gaps = report.skill_gaps ?? {};
+  const keywords = report.keyword_matches ?? {};
+  const matched = gaps.matched_skills ?? gaps.matched ?? [];
+  const missing = gaps.missing_skills ?? gaps.missing ?? [];
+  const weak = report.underrepresented_skills ?? gaps.underrepresented ?? [];
+  const rows = [
+    ['Qualifications in the posting', meta.qualification_requirements?.join(', ')],
+    ['Minimum experience', meta.min_years_experience != null
+      ? meta.min_years_experience + (meta.min_years_experience === 1 ? ' year' : ' years') : null],
+    ['Explicitly required', meta.required_skills?.join(', ')],
+    ['Preferred skills found', gaps.preferred_matched?.join(', ')],
+    ['Preferred skills missing', gaps.preferred_missing?.join(', ')],
+    ['Mentioned in passing (' + weak.length + ')', weak.join(', ')],
+    ...((gaps.needs_improvement ?? []).map(item => [
+      item.skill + (item.priority ? ' (' + item.priority.toLowerCase() + ' priority)' : ''), item.reason,
+    ])),
+    ['Exact words found', keywords.matched?.join(', ')],
+    ['Exact words missing', keywords.missing?.join(', ')],
+    ...parts.map(([key, label]) => {
+      const raw = report.score_breakdown?.['_raw_' + key];
+      return [label + ' before weighting', raw == null ? null : Number(raw.toFixed(2)) + '%'];
+    }),
+  ];
+  const categories = Object.entries(gaps.category_breakdown ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return <>
+    {categories.length > 0 && <div className="role-categories">
+      <h3>Coverage by category</h3>
+      {categories.map(([name, data]) => {
+        const skills = data.skills ?? [];
+        const found = skills.filter(skill => matched.includes(skill));
+        const absent = skills.filter(skill => missing.includes(skill));
+        return <div className="role-category" key={name}>
+          <div className="category"><strong>{name}</strong>
+            <div className="track"><div style={{ width: data.coverage_percentage + '%' }} /></div>
+            <span>{data.coverage_percentage}%</span>
+          </div>
+          <p>{data.matched ?? found.length} matched{found.length ? ' (' + found.join(', ') + ')' : ''}
+            {' · '}{data.missing ?? absent.length} missing{absent.length ? ' (' + absent.join(', ') + ')' : ''}</p>
+        </div>;
+      })}
+    </div>}
+    <Fields rows={rows} />
+    {(keywords.matched?.length || keywords.missing?.length) ?
+      <p>Exact words are compared literally. Skill matching also recognises aliases and related database tools.</p> : null}
+  </>;
+}
+
+function Checks({ report }) {
+  const issues = report.resume_issues ?? [];
+  const checks = report.analysis_metadata?.quality_checks ?? [];
+  const failures = checks.filter(check => !check.passed).length;
+  return <>
+    <p>{checks.length - failures} of {checks.length} checks passed. {issues.length} reported {issues.length === 1 ? 'issue' : 'issues'}.</p>
+    {!issues.length && !failures && <p>No ATS structure or formatting issues detected.</p>}
+    <ul className="check-list">
+      {checks.map(({ label, passed, message, severity, section, type }) =>
+        <li className="row" key={label}>
+          <div><h3>{label}</h3>
+            {message && <p>{message}</p>}
+            {(severity || section || type) && <small>
+              {[severity, type?.replaceAll('_', ' '), section && 'Section: ' + section.replaceAll('_', ' ')].filter(Boolean).join(' · ')}
+            </small>}
+          </div>
+          <span className={passed ? 'good' : 'poor'}>
+            {passed ? <Check size={16} /> : <X size={16} />}{passed ? 'Pass' : 'Fail'}
+          </span>
+        </li>)}
+    </ul>
+  </>;
+}
+
+function Entry({ item }) {
+  const [expanded, setExpanded] = useState(false);
+  const bullets = item.bullets ?? (item.description ? [item.description] : []);
+  return <article className="resume-entry">
+    <div className="row"><h3>{item.role || item.title}</h3>{item.duration && <span>{item.duration}</span>}</div>
+    {item.company && <p>{item.company}</p>}
+    {item.context && <p>{item.context}</p>}
+    <ul>{(expanded ? bullets : bullets.slice(0, 2)).map((line, i) => <li key={i}>{line}</li>)}</ul>
+    {bullets.length > 2 && <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Show less' : 'Show more'}
+    </button>}
+    {item.technologies && <p><b>Technologies</b> {item.technologies}</p>}
+  </article>;
+}
+
+const extraLabels = {
+  personal_info: 'Personal details', achievements: 'Achievements', publications: 'Publications',
+  languages: 'Languages', interests: 'Activities and interests', references: 'References',
+};
+
+function TabContent({ report, tab }) {
+  const metadata = report.analysis_metadata ?? {};
+  const groups = metadata.skill_groups ?? { Other: report.parsed_skills ?? [] };
+  if (tab === 'Skills') {
+    return report.parsed_skills?.length ? <>
+      <h3 className="skill-count">Extracted skills ({report.parsed_skills.length})</h3>
+      <div className="skill-groups">
+      {Object.entries(groups).map(([name, skills]) => <div key={name}>
+        <h3>{name}</h3>
+        <ul className="chips">{skills.map(skill => <li key={skill}>{skill}</li>)}</ul>
+      </div>)}
+      </div>
+    </> : <p>No skills found in this resume.</p>;
+  }
+  if (tab === 'Checks') return <Checks report={report} />;
+  if (tab === 'Profile') return <ProfileDetails report={report} />;
+  if (tab === 'Role match') return <RoleDetails report={report} />;
+  if (tab === 'Other sections') {
+    return <Fields rows={Object.entries(metadata.additional_sections).map(([key, text]) => [extraLabels[key] ?? key, text])} />;
+  }
+  if (tab === 'Education') {
+    return report.parsed_education?.length ? report.parsed_education.map((item, index) =>
+      <div className="row qualification" key={index}>
+        <div><h3>{item.degree || item.raw_line}</h3>
+          {item.field && !item.degree?.toLowerCase().includes(item.field.toLowerCase()) && <p>Field of study: {item.field}</p>}
+          {item.institution && <p>{item.institution}</p>}
+          {item.degree && item.raw_line && item.raw_line !== item.degree && <details>
+            <summary>Original text</summary><p>{item.raw_line}</p>
+          </details>}
+        </div>
+        <div>{item.score && <strong>{item.score}</strong>}{item.year && <p>{item.year}</p>}</div>
+      </div>) : <p>No education entries found.</p>;
+  }
+  if (tab === 'Certifications') {
+    return report.certifications?.length ? <ul className="credentials">
+      {report.certifications.map(cert => <li key={cert}>{cert}</li>)}
+    </ul> : <p>No certifications found.</p>;
+  }
+  const items = tab === 'Experience' ? report.parsed_experience : report.projects;
+  return items?.length ? items.map((item, i) => <Entry key={i} item={item} />)
+    : <p>No {tab.toLowerCase()} entries found.</p>;
+}
+
+function Details({ report }) {
+  const tabs = ['Skills', 'Profile', 'Experience', 'Projects', 'Education', 'Certifications', 'Checks', 'Role match'];
+  if (Object.keys(report.analysis_metadata?.additional_sections ?? {}).length) tabs.push('Other sections');
+  const [selected, setSelected] = useState(0);
+  function navigate(event) {
+    const next = {
+      ArrowRight: (selected + 1) % tabs.length,
+      ArrowLeft: (selected + tabs.length - 1) % tabs.length,
+      Home: 0, End: tabs.length - 1,
+    }[event.key];
+    if (next == null) return;
+    event.preventDefault();
+    setSelected(next);
+    event.currentTarget.children[next].focus();
+  }
+  return <section className="panel resume-details">
+    <h2><FileText size={19} />Resume details</h2>
+    <div role="tablist" aria-label="Resume details" onKeyDown={navigate}>
+      {tabs.map((tab, i) => <button key={tab} role="tab" id={'resume-tab-' + i}
+        aria-selected={selected === i} tabIndex={selected === i ? 0 : -1}
+        aria-controls="resume-tab-content" onClick={() => setSelected(i)}>{tab}</button>)}
+    </div>
+    <div id="resume-tab-content" role="tabpanel" aria-labelledby={'resume-tab-' + selected} tabIndex={0}>
+      <TabContent key={selected} report={report} tab={tabs[selected]} />
+    </div>
+  </section>;
+}
+
+export default function ResumeStudioPage({ sessionId, onGoToSetup }) {
+  const { dashboard } = useOutletContext();
+  const [state, setState] = useState('checking');
+  const [report, setReport] = useState(null);
+  const [status, setStatus] = useState(null);
+  const [file, setFile] = useState(null);
+  const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
+  const dialog = useRef(null);
+  const trigger = useRef(null);
+
+  useEffect(() => {
+    if (sessionId == null) return;
+    let active = true;
+    setState('checking');
+    setError('');
+    setFile(null);
+    setReport(null);
+    setStatus(null);
+    async function load() {
+      try {
+        const info = await api.getResumeStatus(sessionId);
+        if (!active) return;
+        setStatus(info);
+        const result = await api.getResumeReport(sessionId);
+        if (active) setReport(result);
+      } catch (err) {
+        if (active && err.status !== 404) {
+          setError(err.message);
+          setState('failed');
+          return;
+        }
+      }
+      if (active) setState('ready');
+    }
+    load();
+    return () => { active = false; };
+  }, [sessionId, attempt]);
+
+  async function run() {
+    setState('analysing');
+    setError('');
+    try {
+      const result = await api.analyzeResume(sessionId, file);
+      setReport(result);
+      setStatus({ ...status, has_resume: true, resume_filename: file?.name || status?.resume_filename });
+      setFile(null);
+      dashboard.retry();
+    } catch (err) {
+      setReport(null);
+      setError(err.message || 'Analysis failed. Please try again.');
+    }
+    setState('ready');
+  }
+
+  function cycleFocus(event) {
+    if (event.key !== 'Tab') return;
+    const [close, description] = event.currentTarget.querySelectorAll('button, [tabindex="0"]');
+    event.preventDefault();
+    (document.activeElement === close ? description : close).focus();
+  }
+
+  const data = dashboard.data;
+
+  if (state === 'checking') {
+    return <p role="status" className="py-16 text-center text-theme-secondary">Checking your resume...</p>;
+  }
+  if (state === 'failed') {
+    return <div className="max-w-2xl mx-auto py-16 px-4 text-center">
+      <p role="alert" className="text-rose-500">{error}</p>
+      <button className="mt-4 text-theme-primary underline" onClick={() => retry(attempt + 1)}>Retry</button>
+    </div>;
+  }
+
+  const jd = status?.has_jd === false ? '' : data?.job_description;
+  const jobModal = <dialog ref={dialog} onKeyDown={cycleFocus} aria-labelledby="jd-title" onClose={() => trigger.current?.focus()}
+      onClick={e => { if (e.target === dialog.current) dialog.current.close(); }}>
+      <div className="panel">
+        <div className="row"><h2 id="jd-title">Job description</h2>
+          <button aria-label="Close" onClick={() => dialog.current.close()}><X size={18} /></button>
+        </div>
+        <p tabIndex={0}>{jd}</p>
+      </div>
+    </dialog>;
+
+  if (!report) {
+    const jobLink = status?.has_jd === false && onGoToSetup
+      ? <button onClick={onGoToSetup}>Add a job description in profile setup</button>
+      : dashboard.failed
+        ? <button onClick={dashboard.retry}>Retry job description</button>
+        : <button ref={trigger} disabled={!jd} onClick={() => dialog.current.showModal()}>View job description</button>;
+    return <div className="resume-page resume-upload">
+      <ResumeUpload role={status?.target_role || data?.target_role || 'Not set'} jobLink={jobLink}
+        file={file} setFile={setFile} error={error} setError={setError}
+        busy={state === 'analysing'} run={run} />
+      {jobModal}
+    </div>;
+  }
+
+  if (state === 'analysing') {
+    return (
+      <div role="status" className="max-w-2xl mx-auto py-24 px-4 text-center space-y-4">
+        <div className="animate-spin w-10 h-10 border-3 border-[#2F6FE0] border-t-transparent rounded-full mx-auto" />
+        <div>
+          <h3 className="text-lg font-bold text-theme-primary">Analyzing candidate resume…</h3>
+          <p className="text-theme-secondary text-xs sm:text-sm mt-1">
+            Cleaning text, detecting sections, matching skills against JD, and calculating weighted ATS compatibility score.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const company = data?.company_name || report?.analysis_metadata?.company_name;
+  return <div className="resume-page">
+    <Hero />
+    <div className="panel bar">
+      <div><strong>{status?.target_role || data?.target_role || 'Target role'}</strong>
+        {company && <span> · {company}</span>}
+      </div>
+      {dashboard.failed ? <button onClick={dashboard.retry}>Retry job description</button> :
+        <button ref={trigger} disabled={!jd} onClick={() => dialog.current.showModal()}>View job description</button>}
+      <button className="primary" onClick={() => setReport(null)}>Upload new resume</button>
+    </div>
+    <Score report={report} run={run} />
+    {report.analysis_metadata?.recommendation && <Recommendation reading={report.analysis_metadata.recommendation} />}
+    <div className="columns">
+      <Skills gaps={report.skill_gaps ?? {}} />
+      <Improvements report={report} />
+    </div>
+    <Coverage categories={report.skill_gaps?.category_breakdown ?? {}} />
+    <Details report={report} />
+    {jobModal}
+  </div>;
 }

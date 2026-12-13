@@ -1,27 +1,4 @@
-"""
-ATS Service — Member 3: Resume Parsing + ATS Scoring
-=====================================================
-Calculates ATS compatibility score using four transparent components.
-
-ATS Score Weights (Milestone 1)
---------------------------------
-Centralised in ATS_WEIGHTS — change here to affect the entire scoring engine.
-
-    text_similarity  = 0.60  (60%)  TF-IDF cosine similarity, resume vs JD
-    skill_match      = 0.25  (25%)  required-skill match ratio
-    resume_structure = 0.10  (10%)  detected-section quality score
-    completeness     = 0.05  ( 5%)  basic contact/section completeness
-
-Final score is 0–100, rounded to one decimal place.
-
-Score breakdown reflects the ACTUAL weighted contributions, not display-only
-dummy values.
-
-Backward compatibility note:
-    calculate_ats_score() now accepts structured args but still works if called
-    with just (resume_text, job_description) for legacy callers (e2e test).
-"""
-
+from app.services.jd_processor import STOP_WORDS
 from typing import Dict, List, Optional
 
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -31,10 +8,10 @@ from sklearn.metrics.pairwise import cosine_similarity
 # Centralised weight configuration
 # ---------------------------------------------------------------------------
 ATS_WEIGHTS: Dict[str, float] = {
-    "text_similarity":  0.60,
-    "skill_match":      0.25,
-    "resume_structure": 0.10,
-    "completeness":     0.05,
+    "text_similarity":  0.20,
+    "skill_match":      0.60,
+    "resume_structure": 0.12,
+    "completeness":     0.08,
 }
 
 # Sanity-check: weights must sum to 1.0
@@ -67,7 +44,7 @@ class ATSService:
         if not resume_text.strip() or not jd_text.strip():
             return 0.0
         try:
-            vectorizer = TfidfVectorizer(stop_words='english', min_df=1)
+            vectorizer = TfidfVectorizer(stop_words=sorted(STOP_WORDS), min_df=1)
             matrix = vectorizer.fit_transform([resume_text, jd_text])
             sim = cosine_similarity(matrix[0:1], matrix[1:2])[0][0]
             return round(float(sim) * 100, 2)
@@ -80,18 +57,9 @@ class ATSService:
         missing_skills: List[str],
         underrepresented_skills: List[str],
     ) -> float:
-        """
-        Required skill match ratio, scaled to 0–100.
-
-        Fully matched skills count 1.0 each.
-        Under-represented skills count 0.4 each (partial credit).
-        Missing skills count 0.
-        """
-        total = len(matched_skills) + len(missing_skills) + len(underrepresented_skills)
-        if total == 0:
-            return 0.0
-        score = len(matched_skills) + 0.4 * len(underrepresented_skills)
-        return round(min(score / total * 100, 100), 2)
+        found = set(matched_skills) | set(underrepresented_skills)
+        total = len(found | set(missing_skills))
+        return 100 * len(found) / total if total else 0.0
 
     @staticmethod
     def _structure_score(detected_sections: Dict[str, str]) -> float:
@@ -192,15 +160,6 @@ class ATSService:
         c_struct = cls._structure_score(detected_sections)
         c_comp   = cls._completeness_score(resume_text, detected_sections)
 
-        # --- Weighted ATS score ---
-        ats_score = (
-            c_text   * ATS_WEIGHTS["text_similarity"]  +
-            c_skill  * ATS_WEIGHTS["skill_match"]      +
-            c_struct * ATS_WEIGHTS["resume_structure"] +
-            c_comp   * ATS_WEIGHTS["completeness"]
-        )
-        ats_score = round(min(ats_score, 100.0), 1)
-
         # Score breakdown shows the ACTUAL weighted contribution of each component
         breakdown = {
             "text_similarity":  round(c_text   * ATS_WEIGHTS["text_similarity"],  1),
@@ -213,6 +172,8 @@ class ATSService:
             "_raw_resume_structure": c_struct,
             "_raw_completeness":     c_comp,
         }
+
+        ats_score = round(sum(breakdown[key] for key in ATS_WEIGHTS), 1)
 
         # --- Keyword matching for dashboard display ---
         # If not provided, derive from TF-IDF features
@@ -234,7 +195,7 @@ class ATSService:
         if not resume_text.strip() or not jd_text.strip():
             return [], []
         try:
-            vectorizer = TfidfVectorizer(stop_words='english', min_df=1)
+            vectorizer = TfidfVectorizer(stop_words=sorted(STOP_WORDS), min_df=1)
             matrix = vectorizer.fit_transform([resume_text, jd_text])
             features = vectorizer.get_feature_names_out()
             rv = matrix[0].toarray()[0]

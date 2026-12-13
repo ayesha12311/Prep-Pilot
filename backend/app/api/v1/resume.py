@@ -42,10 +42,11 @@ from app.services.ats_service import ATSService
 from app.services.info_extractor import extract_all
 from app.services.jd_processor import process_jd
 from app.services.matching_engine import match_skills
+from app.services.resume_recommendation import build_recommendation
 from app.services.resume_parser import parse_resume, ResumeParseError
-from app.services.resume_quality import check_resume_quality
+from app.services.resume_quality import check_resume_quality, quality_check_results
 from app.services.section_detector import detect_sections
-from app.services.skillgap_service import SkillGapService
+from app.services.skillgap_service import SkillGapService, group_resume_skills, improvement_actions
 from app.services.text_cleaner import clean_resume_text
 
 router = APIRouter(prefix="/resume", tags=["Resume Analysis"])
@@ -244,6 +245,34 @@ async def analyze_resume(
             ),
         )
 
+    report = (
+        db.query(ResumeReport)
+        .filter(ResumeReport.session_id == session_id)
+        .first()
+    )
+    if not report:
+        report = ResumeReport(session_id=session_id)
+        db.add(report)
+
+    _populate_report(report, profile)
+    db.commit()
+    db.refresh(report)
+
+    return ResumeReportResponse.model_validate(report)
+
+
+def current_resume_report(report, profile):
+    """Upgrade previously saved results in memory without changing their analysis date."""
+    if "recommendation" not in (report.analysis_metadata or {}):
+        updated = ResumeReport(id=report.id, session_id=report.session_id)
+        _populate_report(updated, profile)
+        updated.analyzed_at = report.analyzed_at
+        updated.analysis_metadata["analyzed_at"] = report.analyzed_at.isoformat()
+        report = updated
+    return ResumeReportResponse.model_validate(report)
+
+
+def _populate_report(report, profile):
     resume_text_raw = profile.resume_text
     jd_text_raw = profile.job_description
 
@@ -316,17 +345,6 @@ async def analyze_resume(
     )
 
     # ===================================================================
-    # STEP 9 — Persist / update ResumeReport
-    # ===================================================================
-    report = (
-        db.query(ResumeReport)
-        .filter(ResumeReport.session_id == session_id)
-        .first()
-    )
-    if not report:
-        report = ResumeReport(session_id=session_id)
-        db.add(report)
-
     # Existing fields (backward compat)
     report.parsed_skills     = resume_skills
     report.parsed_education  = resume_edu
@@ -350,7 +368,8 @@ async def analyze_resume(
         "preferred_matched":       gap_result.get("preferred_matched", []),
         "preferred_missing":       gap_result.get("preferred_missing", []),
     }
-    report.suggestions = gap_result["suggestions"]
+    actions = improvement_actions(gap_result, sections, quality_issues)
+    report.suggestions = [action["advice"] for action in actions]
     report.analyzed_at = datetime.utcnow()
 
     # New fields
@@ -367,20 +386,28 @@ async def analyze_resume(
         "analyzed_at":   datetime.utcnow().isoformat(),
         "resume_format": profile.resume_filename.rsplit(".", 1)[-1].lower()
                          if profile.resume_filename else "text",
-        "has_resume":    has_resume,
-        "has_jd":        has_jd,
+        "has_resume":    True,
+        "has_jd":        True,
         "contact_info":  extracted["contact_info"],
+        "resume_filename": profile.resume_filename,
+        "summary": " ".join(sections.get("summary", "").split()),
+        "additional_sections": {
+            key: sections[key] for key in ("personal_info", "achievements", "publications",
+                                            "languages", "interests", "references") if key in sections
+        },
+        "required_skills": jd_result.get("explicit_required", []),
+        "recommendation": build_recommendation(
+            extracted, jd_result, gap_result, report.score_breakdown
+        ),
         "qualification_requirements": jd_result.get("qualification_requirements", []),
         "min_years_experience":       jd_result.get("min_years_experience"),
+        "quality_checks": quality_check_results(quality_issues),
+        "skill_groups": group_resume_skills(resume_skills),
+        "actions": actions,
+        "scoring_version": 2,
         "resume_hash":   resume_hash,
         "jd_hash":       jd_hash,
     }
-
-    db.commit()
-    db.refresh(report)
-
-    return ResumeReportResponse.model_validate(report)
-
 
 # ---------------------------------------------------------------------------
 # GET /resume/report/{session_id}
@@ -430,6 +457,9 @@ def get_resume_report(session_id: int, _owned: CandidateSession = Depends(get_ow
             ),
         )
 
+    if (report.analysis_metadata or {}).get("scoring_version") != 2:
+        raise HTTPException(status_code=404, detail="Run analysis to update your score.")
+
     if not is_report_valid_for_profile(report, profile):
         db.delete(report)
         db.commit()
@@ -441,4 +471,4 @@ def get_resume_report(session_id: int, _owned: CandidateSession = Depends(get_ow
             ),
         )
 
-    return ResumeReportResponse.model_validate(report)
+    return current_resume_report(report, profile)

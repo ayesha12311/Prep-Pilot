@@ -350,7 +350,7 @@ export default function ResumeAnalysisCard({ sessionId, onGoToSetup, initialRepo
             {projects.map((p, i) => (
               <div key={i} className="bg-theme-surface/70 border border-theme-subtle/80 rounded-lg p-3 space-y-1">
                 <div className="font-semibold text-theme-primary">{p.title}</div>
-                {p.technologies && <div className="text-[11px] text-indigo-600 dark:text-indigo-400 font-mono">{p.technologies}</div>}
+                {p.technologies && <div className="text-[11px] text-indigo-600 dark:text-indigo-400 ">{p.technologies}</div>}
                 {p.description && (
                   <p className="text-[11px] text-theme-muted mt-0.5 leading-relaxed">
                     {p.description.slice(0, 140)}{p.description.length > 140 ? '…' : ''}

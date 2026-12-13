@@ -1,19 +1,9 @@
-"""
-Skill Gap Service — Deterministic Skill Gap Analysis Engine
-=============================================================
-Computes:
-1. Matched skills
-2. Missing skills (with deterministic High/Medium/Low priority)
-3. Under-represented / needs-improvement skills (evidence score == 1)
-4. Overall skill coverage percentage:
-       (matched_count + 0.5 * underrepresented_count) / max(total_required, 1) * 100
-5. Category breakdown based on canonical taxonomy in info_extractor.py
-6. Rule-based, ethical resume improvement suggestions (never encouraging fabrication)
-"""
+"""Compute JD coverage and evidence-based resume suggestions."""
 
 import re
 from typing import Any, Dict, List, Optional
 
+from app.services.info_extractor import SKILL_NORMALIZATION
 from app.services.jd_processor import process_jd
 from app.services.matching_engine import match_skills
 
@@ -143,47 +133,22 @@ def calculate_priority(
     is_required: bool,
     jd_text: str,
     required_skills: List[str],
-) -> str:
-    """
-    Deterministic priority calculation for a missing or under-represented skill:
-    - High: Required skill that is completely missing and has strong JD importance/frequency
-            (appears >= 2 times in JD, or in the top 3 required skills if list is short).
-    - Medium: Underrepresented required skill OR normal missing required skill.
-    - Low: Missing preferred/bonus skill.
-    """
+) -> Optional[str]:
     if not is_required:
         return "Low"
-
-    clean_text = jd_text or ""
-    pattern = re.compile(r'\b' + re.escape(skill) + r'\b', re.IGNORECASE)
-    freq = len(pattern.findall(clean_text))
-
-    if freq >= 2:
+    if skill in required_skills:
         return "High"
-
-    if len(required_skills) <= 3 and skill in required_skills:
+    aliases = [re.escape(k) for k, v in SKILL_NORMALIZATION.items() if v == skill]
+    pattern = r"(?<!\w)(?:" + "|".join(aliases or [re.escape(skill)]) + r")(?!\w)"
+    if len(re.findall(pattern, jd_text, re.I)) >= 2:
         return "High"
+    return None
 
-    return "Medium"
 
-
-def calculate_skill_coverage(
-    matched_count: int,
-    underrepresented_count: int,
-    total_required: int,
-    preferred_count: int = 0,
-) -> float:
-    """
-    Calculate deterministic skill coverage percentage:
-    overall_coverage = (matched_count + 0.5 * underrepresented_count) / max(total_required, 1) * 100
-    """
-    if total_required == 0:
-        if preferred_count > 0:
-            return round(min(100.0, (matched_count + 0.5 * underrepresented_count) / preferred_count * 100), 1)
-        return 100.0 if matched_count > 0 else 0.0
-
-    raw = ((matched_count + 0.5 * underrepresented_count) / total_required) * 100.0
-    return round(min(100.0, max(0.0, raw)), 1)
+def calculate_skill_coverage(matched_count, underrepresented_count, total_required, preferred_count=0):
+    """Weak mentions are already included in matched_count."""
+    total = total_required + preferred_count
+    return round(100 * matched_count / total, 1) if total else 0.0
 
 
 class SkillGapService:
@@ -208,10 +173,10 @@ class SkillGapService:
         if jd_result is None:
             jd_result = process_jd(job_description)
 
+        explicit = jd_result.get("explicit_required", [])
         required_skills = jd_result.get("required_skills", [])
         preferred_skills = jd_result.get("preferred_skills", [])
         all_jd_skills = jd_result.get("all_skills", [])
-        keywords = jd_result.get("keywords", [])
 
         # 2. Reuse or run skill matching
         if match_result is None:
@@ -244,28 +209,19 @@ class SkillGapService:
         for s in missing_skills:
             prio = calculate_priority(
                 skill=s,
-                is_required=True,
+                is_required=s not in preferred_skills,
                 jd_text=job_description,
-                required_skills=required_skills,
+                required_skills=explicit,
             )
             missing_details.append({
                 "skill": s,
                 "priority": prio,
                 "category": get_skill_category(s),
-                "is_preferred": False,
+                "is_preferred": s in preferred_skills,
             })
 
-        for s in pref_missing:
-            if s not in missing_skills:
-                missing_details.append({
-                    "skill": s,
-                    "priority": "Low",
-                    "category": get_skill_category(s),
-                    "is_preferred": True,
-                })
-
-        # Sort missing: High -> Medium -> Low
-        priority_order = {"High": 0, "Medium": 1, "Low": 2}
+        # Sort missing: Explicit and repeated skills first
+        priority_order = {"High": 0, "Low": 1}
         missing_details.sort(key=lambda item: (priority_order.get(item["priority"], 3), item["skill"]))
 
         # 5. Detailed needs-improvement / under-represented skills
@@ -273,7 +229,7 @@ class SkillGapService:
         for s in underrepresented_skills:
             needs_improvement.append({
                 "skill": s,
-                "priority": "Medium",
+                "priority": calculate_priority(s, s not in preferred_skills, job_description, explicit),
                 "category": get_skill_category(s),
                 "reason": "Mentioned only in passing or summary; lacks project or work experience evidence.",
             })
@@ -284,17 +240,10 @@ class SkillGapService:
             {
                 "skill": s,
                 "category": get_skill_category(s),
-                "is_preferred": False,
+                "is_preferred": s in preferred_skills,
             }
             for s in matched_skills
         ]
-        for s in pref_matched:
-            if s not in matched_skills:
-                matched_details.append({
-                    "skill": s,
-                    "category": get_skill_category(s),
-                    "is_preferred": True,
-                })
         matched_details.sort(key=lambda item: item["skill"])
 
         # 7. Category breakdown
@@ -307,13 +256,19 @@ class SkillGapService:
         )
 
         # 8. Deterministic rule-based resume improvement suggestions
-        suggestions = _generate_rule_based_suggestions(
-            missing_details=missing_details,
-            underrepresented=underrepresented_skills,
-            matched=matched_skills,
-            keywords=keywords,
-            parsed_skills=parsed_skills,
-        )
+        suggestions = []
+        if underrepresented_skills:
+            skill = underrepresented_skills[0]
+            suggestions.append(
+                f"{skill} appears only in passing. If you have used it in a project, "
+                "describe the problem you solved and the result."
+            )
+        if missing_details:
+            skill = missing_details[0]["skill"]
+            suggestions.append(
+                f"If you have relevant experience with {skill}, describe one task where you used it. "
+                "Otherwise, leave it off your resume."
+            )
 
         return {
             # Structured Phase 1 fields
@@ -329,6 +284,7 @@ class SkillGapService:
                 "missing_count":         len(missing_skills),
                 "underrepresented_count": underrep_count,
                 "total_required":        total_required,
+                "total_skills":          len(all_jd_skills),
                 "preferred_count":       len(preferred_skills),
             },
             "category_breakdown":      category_breakdown,
@@ -373,92 +329,66 @@ def _compute_category_breakdown(
             categories[cat]["required"] += 1
         if skill in matched_set:
             categories[cat]["matched"] += 1
-        elif skill in underrep_set:
+        if skill in underrep_set:
             categories[cat]["underrepresented"] += 1
         elif skill in missing_set:
             categories[cat]["missing"] += 1
 
-    # Calculate coverage per category
-    for cat, data in categories.items():
-        req = data["required"]
-        m = data["matched"]
-        u = data["underrepresented"]
-        if req > 0:
-            data["coverage_percentage"] = round(min(100.0, (m + 0.5 * u) / req * 100), 1)
-        else:
-            data["coverage_percentage"] = 100.0 if m > 0 else 0.0
-
+    for data in categories.values():
+        data["coverage_percentage"] = round(100 * data["matched"] / len(data["skills"]), 1)
     return categories
 
 
-def _generate_rule_based_suggestions(
-    missing_details: List[Dict[str, Any]],
-    underrepresented: List[str],
-    matched: List[str],
-    keywords: List[str],
-    parsed_skills: List[str],
-) -> List[str]:
-    """
-    Generate ethical, actionable, deterministic suggestions.
-    Crucial: Suggestions never encourage fabrication, using wording such as
-    'if you have relevant experience'.
-    """
-    suggestions: List[str] = []
+def group_resume_skills(skills):
+    groups = {name: [] for name in ("Languages", "Web", "Databases", "Tools", "Other")}
+    categories = {
+        "Languages": "Languages", "Frontend": "Web", "Backend & Frameworks": "Web",
+        "Databases": "Databases", "Cloud & DevOps": "Tools", "Tools & Methodologies": "Tools",
+    }
+    for skill in skills:
+        groups[categories.get(get_skill_category(skill), "Other")].append(skill)
+    return {key: value for key, value in groups.items() if value}
 
-    # 1. Missing required skills (High or Medium priority)
-    missing_required = [item["skill"] for item in missing_details if not item.get("is_preferred")]
-    if missing_required:
-        focus_skills = ", ".join(missing_required[:3])
-        suggestions.append(
-            f"Consider adding or highlighting {focus_skills} if you have relevant experience."
-        )
 
-    # 2. Preferred/bonus skills (Low priority)
-    missing_pref = [item["skill"] for item in missing_details if item.get("is_preferred")]
-    if missing_pref and len(suggestions) < 3:
-        focus_skills = ", ".join(missing_pref[:3])
-        suggestions.append(
-            f"If you have exposure to {focus_skills}, consider incorporating them with practical examples if you have relevant experience."
-        )
+_SKILL_ACTIONS = {
+    "Data Structures": ("Explain a data structure choice", "If you have used a queue, map or tree, explain why it fit the task."),
+    "REST API": ("Describe an endpoint", "If you built a REST API, name one endpoint and what it returned."),
+    "Testing/TDD": ("Show how you tested a feature", "If you wrote tests, describe one edge case they caught."),
+    "System Design": ("Explain a design decision", "If you designed a system, describe one trade-off you made."),
+    "Microservices": ("Clarify service boundaries", "If you worked on microservices, describe how two services exchanged data."),
+}
 
-    # 3. Under-represented skills (needs improvement in project/experience evidence)
-    if underrepresented:
-        top_underrep = ", ".join(underrepresented[:3])
-        suggestions.append(
-            f"Consider highlighting your {top_underrep} experience more clearly in relevant project or experience sections."
-        )
 
-    # 4. Architecture / System Design specific guidance if missing
-    sys_missing = [s for s in ("System Design", "Microservices", "Distributed Systems") if any(item["skill"] == s for item in missing_details)]
-    if sys_missing and len(suggestions) < 4:
-        suggestions.append(
-            "Consider detailing system architecture or design decisions in your project descriptions if you have worked on scalable systems."
-        )
+def improvement_actions(gaps, sections, issues):
+    actions = []
 
-    # 5. Missing JD keywords context (non-skill domain vocabulary)
-    if keywords:
-        _IGNORED_KEYWORDS = {"required", "preferred", "minimum", "experience", "candidate", "candidates", "skills", "knowledge"}
-        resume_lower = {s.lower() for s in parsed_skills}
-        missing_kw = [
-            kw for kw in keywords
-            if kw.lower() not in resume_lower
-            and kw.lower() not in _IGNORED_KEYWORDS
-            and len(kw) > 3
-        ]
-        if missing_kw and len(suggestions) < 4:
-            suggestions.append(
-                f"Consider including key concepts such as '{missing_kw[0]}' if it accurately reflects your background and experience."
-            )
+    def add(title, advice, part):
+        actions.append({"title": title, "advice": advice, "part": part})
 
-    # 6. Strong alignment feedback if candidate matched all required skills
-    if not missing_required and not underrepresented:
-        suggestions.insert(
-            0,
-            "Your technical skills show strong alignment with the target job description. Ensure your project and experience bullet points quantify your impact (e.g. performance improvements, users served, or scale delivered)."
-        )
-    elif not suggestions:
-        suggestions.append(
-            "Your technical skills show strong alignment with the target job description. Ensure your project and experience bullet points quantify your impact (e.g. performance improvements, users served, or scale delivered)."
-        )
-
-    return suggestions
+    missing = gaps["missing_details"]
+    if missing:
+        skill = missing[0]["skill"]
+        title, advice = _SKILL_ACTIONS.get(skill, (
+            f"Check your {skill} experience",
+            f"If you have used {skill}, describe a task you completed with it.",
+        ))
+        add(title, advice, "Skill match")
+    for issue in issues:
+        if issue.get("check") == "email":
+            add("Make your email easy to find", "Place a contact email beside your name in the document text.", "Completeness")
+        elif issue.get("check") == "phone":
+            add("Include a contact number", "If you accept calls, put your phone number beside your email.", "Completeness")
+    if "skills" not in sections:
+        add("Group your skills", "List tools you use under a Skills heading.", "Structure")
+    if "experience" not in sections and "projects" not in sections:
+        add("Describe a project", "Use a Projects heading and explain your contribution to a real project.", "Structure")
+    if "education" not in sections:
+        add("Label your education", "Group your qualifications and institutions under Education.", "Structure")
+    if gaps["underrepresented_skills"]:
+        skill = gaps["underrepresented_skills"][0]
+        add(f"Give {skill} context", f"If applicable, explain how you used {skill} and what changed.", "Text relevance")
+    for item in missing[1:]:
+        if item["skill"] in _SKILL_ACTIONS:
+            title, advice = _SKILL_ACTIONS[item["skill"]]
+            add(title, advice, "Skill match")
+    return actions[:3]

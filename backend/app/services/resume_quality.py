@@ -78,8 +78,7 @@ def check_resume_quality(
             "section": "",
             "severity": "warning",
             "message": (
-                "The resume appears unusually short. "
-                "Ensure it contains sufficient content for ATS systems to evaluate."
+                "The resume appears unusually short."
             ),
         })
 
@@ -92,6 +91,7 @@ def check_resume_quality(
     if not email_pattern.search(cleaned_text):
         issues.append({
             "type": "missing_contact",
+            "check": "email",
             "section": "personal_info",
             "severity": "error",
             "message": (
@@ -107,9 +107,10 @@ def check_resume_quality(
     if not phone_pattern.search(cleaned_text):
         issues.append({
             "type": "missing_contact",
+            "check": "phone",
             "section": "personal_info",
             "severity": "info",
-            "message": "Phone number not detected. Consider adding a contact number.",
+            "message": "Phone number not detected.",
         })
 
     # ------------------------------------------------------------------
@@ -160,8 +161,7 @@ def check_resume_quality(
             "section": "experience",
             "severity": "warning",
             "message": (
-                "Neither Work Experience nor Projects section was detected. "
-                "Freshers should include a Projects section to demonstrate practical skills."
+                "Neither Work Experience nor Projects section was detected."
             ),
         })
     elif not has_experience and has_projects:
@@ -193,3 +193,42 @@ def check_resume_quality(
 
     return issues
 
+
+
+def quality_check_results(issues):
+    """Include successful checks as well as the existing failure messages."""
+    labels = {
+        "too_short": f"At least {_MIN_CHARS_WARNING} characters of readable text",
+        "email": "Email address",
+        "phone": "Phone number",
+        "skills": "Skills section with recognised skills",
+        "education": "Education section",
+        "experience": "Experience or projects section",
+        "poor_structure": "At least two standard sections",
+    }
+    reasons = {
+        "too_short": "The extracted text meets the minimum length.",
+        "email": "An email address was found in the document.",
+        "phone": "A phone number was found in the document.",
+        "skills": "A Skills heading and recognisable skills were found.",
+        "education": "An education section was found.",
+        "experience": "The resume includes work experience or projects.",
+        "poor_structure": "At least two standard section headings were recognised.",
+    }
+    by_check = {}
+    for issue in issues:
+        key = issue.get("check") or issue["section"] or issue["type"]
+        by_check[key] = issue
+
+    results = []
+    for key, label in labels.items():
+        issue = by_check.get(key, {})
+        results.append({
+            "label": label,
+            "passed": not issue or issue["type"] == "info",
+            "message": issue.get("message", reasons[key]),
+            "severity": issue.get("severity"),
+            "section": issue.get("section"),
+            "type": issue.get("type"),
+        })
+    return results

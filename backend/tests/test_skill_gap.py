@@ -46,7 +46,7 @@ def test_all_required_skills_matched():
     assert result["skill_coverage"]["total_required"] == 3
     assert result["skill_coverage"]["matched_count"] == 3
     # Check suggestion encourages impact quantification, not adding skills
-    assert any("strong alignment" in s.lower() or "quantify" in s.lower() for s in result["suggestions"])
+    assert result["suggestions"] == []
 
 
 # ---------------------------------------------------------------------------
@@ -118,9 +118,8 @@ def test_underrepresented_skills_detected():
     needs_imp = [item["skill"] for item in result["needs_improvement"]]
     assert "Redis" in needs_imp
 
-    # Coverage should credit underrepresented at 0.5:
-    # (1 matched + 0.5 * 1 underrepresented) / 2 = 1.5 / 2 = 75.0%
-    assert result["skill_coverage"]["overall_percentage"] == 75.0
+    # The weak match still counts toward coverage.
+    assert result["skill_coverage"]["overall_percentage"] == 100.0
 
 
 # ---------------------------------------------------------------------------
@@ -134,7 +133,7 @@ def test_priority_calculation_helper():
     jd_repeated = "We require Python. The candidate must write clean Python code."
     assert calculate_priority("Python", is_required=True, jd_text=jd_repeated, required_skills=["Python", "Java", "C++", "SQL"]) == "High"
 
-    # Core required skill in small required list is High
+    # Explicit requirement is High
     jd_single = "We need SQL and Java."
     assert calculate_priority("SQL", is_required=True, jd_text=jd_single, required_skills=["SQL", "Java"]) == "High"
 
@@ -143,11 +142,11 @@ def test_priority_calculation_helper():
 # Test 6: Overall skill coverage calculation
 # ---------------------------------------------------------------------------
 def test_overall_skill_coverage_calculation():
-    # Formula: (matched + 0.5 * underrep) / total_required * 100
+    # Weak mentions are a subset of matched skills.
     assert calculate_skill_coverage(matched_count=4, underrepresented_count=0, total_required=4) == 100.0
     assert calculate_skill_coverage(matched_count=0, underrepresented_count=0, total_required=4) == 0.0
-    assert calculate_skill_coverage(matched_count=2, underrepresented_count=1, total_required=4) == 62.5
-    assert calculate_skill_coverage(matched_count=1, underrepresented_count=2, total_required=5) == 40.0
+    assert calculate_skill_coverage(matched_count=2, underrepresented_count=1, total_required=4) == 50.0
+    assert calculate_skill_coverage(matched_count=1, underrepresented_count=2, total_required=5) == 20.0
 
 
 # ---------------------------------------------------------------------------

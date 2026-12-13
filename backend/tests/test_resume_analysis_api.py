@@ -671,3 +671,90 @@ class TestResumeReportLifecycleAndStaleInvalidation:
         report_resp = client.get("/api/v1/resume/report/110")
         assert report_resp.status_code == 200
 
+
+
+def test_readiness_requires_saved_resume_analysis(client):
+    client.use_session(410)
+    client.post(
+        "/api/v1/profile/setup",
+        data={"target_role": "Engineer", "job_description": STRONG_JD, "session_id": 410},
+        files={"file": ("resume.pdf", _make_pdf(STRONG_RESUME_TEXT), "application/pdf")},
+    ).raise_for_status()
+    before = client.get("/api/v1/dashboard/410").json()
+    assert before["resume_report"] is None
+    assert before["completed_modules_count"] == 0
+    assert client.get("/api/v1/resume/report/410").status_code == 404
+
+    result = client.post("/api/v1/resume/analyze/410")
+    result.raise_for_status()
+    saved = client.get("/api/v1/resume/report/410").json()
+    assert saved["ats_score"] == result.json()["ats_score"]
+    assert client.get("/api/v1/dashboard/410").json()["completed_modules_count"] == 1
+
+
+def test_saved_result_is_upgraded_without_rewriting_history():
+    from datetime import datetime
+    from app.api.v1.resume import current_resume_report
+    from app.models.profile import CandidateProfile
+    from app.models.resume_report import ResumeReport
+
+    profile = CandidateProfile(
+        target_role="Engineer", job_description="SQL", resume_filename="sample.pdf",
+        resume_text="SKILLS\nMySQL and SQLite\nEDUCATION\nExample College\nB.Tech 2025",
+    )
+    old = ResumeReport(id=1, session_id=42, analysis_metadata={"scoring_version": 2},
+                       analyzed_at=datetime(2025, 6, 1))
+    result = current_resume_report(old, profile)
+    assert result.analyzed_at == old.analyzed_at
+    assert result.skill_gaps["matched"] == ["SQL"]
+    assert result.score_breakdown["skill_match"] == 60
+    assert result.analysis_metadata["skill_groups"]["Databases"] == ["MySQL", "SQLite"]
+    assert len(result.analysis_metadata["quality_checks"]) == 7
+    assert result.suggestions == [item["advice"] for item in result.analysis_metadata["actions"]]
+    assert "quality_checks" not in old.analysis_metadata
+
+
+def test_recommendation_and_details_use_saved_evidence(client):
+    client.use_session(413)
+    text = """Alex Reed
+alex@example.com
++1 415 555 1234
+https://github.com/example
+SUMMARY
+Backend engineer focused on reliable systems.
+SKILLS
+Python, SQLite
+PROJECTS
+Queue service
+- Built 4 Python workers for the queue.
+EDUCATION
+B.Tech in Computing from Example College 2024
+PUBLICATIONS
+Queue design notes
+"""
+    client.post(
+        "/api/v1/profile/setup",
+        data={"target_role": "Engineer", "job_description": "Required: Python, SQL, Docker, Kubernetes.",
+              "session_id": 413},
+        files={"file": ("example.docx", _make_docx(text), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")},
+    ).raise_for_status()
+    result = client.post("/api/v1/resume/analyze/413")
+    result.raise_for_status()
+    report = result.json()
+    meta = report["analysis_metadata"]
+    assert meta["summary"] == "Backend engineer focused on reliable systems."
+    assert meta["contact_info"]["email"] == "alex@example.com"
+    assert meta["contact_info"]["links"] == ["https://github.com/example"]
+    assert meta["additional_sections"]["publications"] == "Queue design notes"
+    reading = meta["recommendation"]
+    assert "Built 4 Python workers" in reading["strength"]
+    assert "2 of 4 required" in reading["gap"]
+    assert reading["first"] not in report["suggestions"]
+    assert "Docker" not in str(reading) and "Kubernetes" not in str(reading)
+    checks = meta["quality_checks"]
+    assert all(check["message"] for check in checks)
+    assert any(check["passed"] and check["severity"] == "info" for check in checks)
+    for issue in report["resume_issues"]:
+        assert any(all(check[key] == issue[key] for key in ("severity", "section", "message", "type"))
+                   for check in checks)
+    assert client.get("/api/v1/resume/report/413").json()["analysis_metadata"] == meta

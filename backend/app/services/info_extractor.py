@@ -193,6 +193,12 @@ SKILL_NORMALIZATION: Dict[str, str] = {
     "excel": "Excel",
     "r": "R",
 
+    "data structures": "Data Structures",
+    "data structure": "Data Structures",
+    "testing": "Testing/TDD",
+    "tdd": "Testing/TDD",
+    "test-driven": "Testing/TDD",
+    "test driven": "Testing/TDD",
     # Testing
     "pytest": "pytest",
     "jest": "Jest",
@@ -237,10 +243,7 @@ def extract_skills(text: str, sections: Dict[str, str]) -> List[str]:
 
     Only returns skills found in our normalisation map — does not invent skills.
     """
-    # Combine skills section (high weight) + full text (supplemental)
-    skills_text = sections.get("skills", "")
-    full_text = "\n".join(sections.values())
-    combined = (skills_text + "\n" + full_text).lower()
+    combined = "\n".join([text, *sections.values()]).lower()
 
     found: set[str] = set()
 
@@ -266,225 +269,138 @@ def extract_skills(text: str, sections: Dict[str, str]) -> List[str]:
 # Education extraction
 # ---------------------------------------------------------------------------
 
-_DEGREE_KEYWORDS = [
-    "b.tech", "btech", "b.e", "be ", "b.sc", "bsc", "b.com", "bcom",
-    "m.tech", "mtech", "m.sc", "msc", "m.e", "me ", "mba", "bba",
-    "b.a", "ba ", "m.a", "ma ", "ph.d", "phd", "doctoral",
-    "bachelor", "master", "graduate", "postgraduate", "diploma",
-    "associate", "10th", "12th", "higher secondary", "secondary",
-]
-
-_YEAR_PATTERN = re.compile(r'\b(19|20)\d{2}\b')
-
-def _looks_like_education_line(line: str) -> bool:
-    lower = line.lower()
-    return any(kw in lower for kw in _DEGREE_KEYWORDS)
+_DEGREE = re.compile(
+    r"\b(?:[bm]\.?\s?(?:tech|sc|com|e|a)|ph\.?d|mba|bba|mca|bca|bachelor|master|"
+    r"doctoral|postgraduate|graduate|diploma|associate|10th|12th|higher secondary|secondary|hsc|ssc)\b", re.I)
+_INSTITUTE = re.compile(r"\b(?:university|college|institute|school|academy|IIT|NIT|BITS|VIT|SRM)\b", re.I)
+_SCORE = re.compile(r"(?:C?GPA\s*[:=-]?\s*\d+(?:\.\d+)?(?:\s*/\s*\d+(?:\.\d+)?)?|\d+(?:\.\d+)?\s*%)", re.I)
+_MONTH = r"(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+"
+_YEAR = r"(?:19|20)\d{2}"
+_DATE = re.compile(rf"\b(?:{_MONTH})?{_YEAR}(?:\s*(?:[-\u2013\u2014]|to)\s*"
+                   rf"(?:(?:{_MONTH})?{_YEAR}|present|current|ongoing))?(?:\s*\(expected\))?", re.I)
+_MARKERS = " \t\u00b7\u2022\u25cf\u25aa\u25b8\u25ba*-\u2013"
+_TRIM = " ,|-\u2013\u2014\u00b7\u2022"
 
 
 def extract_education(sections: Dict[str, str]) -> List[Dict]:
-    """
-    Extract education entries from the 'education' section.
-
-    Returns list of dicts with keys: degree, field, institution, year.
-    Only populated keys that can be reliably inferred from the text.
-    """
-    edu_text = sections.get("education", "")
-    if not edu_text.strip():
-        return []
-
+    """Preserve the institution-first or degree-first ordering of the source."""
     entries = []
-    lines = [l.strip() for l in edu_text.split('\n') if l.strip()]
-
-    # Simple heuristic: group consecutive non-blank lines into entries
-    # Each entry starts with a degree/qualification keyword line
-    current: Optional[Dict] = None
-
-    for line in lines:
-        if _looks_like_education_line(line):
-            if current:
-                entries.append(current)
-            current = {"raw": line}
-        else:
-            if current:
-                current["raw"] = current["raw"] + " " + line
-
+    current = {}
+    for raw in sections.get("education", "").splitlines():
+        line = raw.lstrip(_MARKERS).strip()
+        if not line:
+            continue
+        score = _SCORE.search(line)
+        dates = _DATE.findall(line)
+        label = _DATE.sub("", _SCORE.sub("", line)).replace("()", "").strip(_TRIM)
+        label = re.sub(r"percentage\s*:?", "", label, flags=re.I).strip(_TRIM)
+        degree = _DEGREE.search(label)
+        school = _INSTITUTE.search(label)
+        institution = qualification = ""
+        if degree and school and school.start() < degree.start():
+            institution, qualification = label[:degree.start()], label[degree.start():]
+        elif degree:
+            parts = re.split(r"\s+from\s+|\s*\|\s*|\s+[-\u2013\u2014]\s+", label, maxsplit=1, flags=re.I)
+            qualification = parts[0]
+            if len(parts) > 1:
+                institution = parts[1]
+            elif school and ", " in label:
+                qualification, institution = label.split(", ", 1)
+        elif school:
+            institution = label
+        if (institution and current.get("institution")) or (qualification and current.get("degree")):
+            entries.append(current)
+            current = {}
+        if institution:
+            current["institution"] = institution.strip(_TRIM)
+        if qualification:
+            current["degree"] = qualification.strip(_TRIM)
+            field = re.search(r"(?:\bin\s+|,\s*)(.+)", current["degree"], re.I)
+            if field:
+                current["field"] = field[1]
+        if dates:
+            current["year"] = re.findall(_YEAR, dates[-1])[-1]
+        if score:
+            current["score"] = score[0]
+        current["raw_line"] = (current.get("raw_line", "") + " " + line).strip()
     if current:
         entries.append(current)
+    return [item for item in entries if "degree" in item or "institution" in item]
 
-    # Try to parse structured fields from each entry's raw text
-    structured = []
+
+_ROLE = re.compile(r"\b(?:engineer|developer|analyst|intern|internship|manager|lead|architect|consultant|"
+                   r"scientist|researcher|designer|associate|officer|executive|specialist|trainee)\b", re.I)
+_TECH = re.compile(r"^(?:technologies|tech stack|built with|developed using|using|stack)\s*[:\-]\s*(.+)", re.I)
+
+
+def _entries(text: str, projects: bool) -> List[Dict]:
+    title = "title" if projects else "role"
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    entries = []
+    current = None
+    marked = False
+    for index, raw in enumerate(lines):
+        line = raw.lstrip(_MARKERS)
+        if not line:
+            continue
+        bullet = line != raw
+        date = None if bullet else _DATE.search(line)
+        heading = _DATE.sub("", line).replace("()", "").strip(_TRIM) if date else line
+        tech = _TECH.match(line)
+        if tech and current:
+            current["technologies"] = tech[1]
+            continue
+        if projects and current and line.lower() in {"team project", "personal project", "individual project"}:
+            current["context"] = line
+            continue
+        if current and date and (not heading or (
+                not current["bullets"] and not current["duration"] and
+                (projects or not _ROLE.search(heading)))):
+            current["duration"] = date[0]
+            if heading:
+                current["company"] = heading
+            continue
+        following = lines[index + 1] if index + 1 < len(lines) else ""
+        looks_title = (len(line) < 90 and line[0].isupper() and not line.endswith(".")
+                       and not re.match(r"Built |Developed |Implemented |Designed |Created ", line))
+        if projects:
+            new_heading = not marked or following.startswith(tuple(_MARKERS.strip())) or _DATE.search(following)
+        else:
+            new_heading = _ROLE.search(line)
+        start = not bullet and (not current or date or (looks_title and new_heading))
+        if start:
+            parts = re.split(r"\s+(?:[-\u2013\u2014]|at|@|\|)\s+", heading, maxsplit=1, flags=re.I)
+            company = ""
+            if len(parts) == 2 and (not projects or len(parts[1]) < 45):
+                heading, company = parts[0], parts[1].split("|")[0].strip()
+            current = {title: heading, "company": company, "duration": date[0] if date else "",
+                       "bullets": [], "technologies": ""}
+            entries.append(current)
+            marked = False
+        elif current:
+            items = current["bullets"]
+            if bullet:
+                marked = True
+                items.append(line)
+            elif marked and items:
+                items[-1] += " " + line
+            elif not projects and not items and not current["company"] and looks_title:
+                current["company"] = line
+            else:
+                items.append(line)
     for entry in entries:
-        raw = entry["raw"]
-        parsed: Dict = {}
-
-        # Year
-        years = _YEAR_PATTERN.findall(raw)
-        if years:
-            parsed["year"] = years[-1]  # take the most recent year
-
-        # Degree keyword detection
-        lower_raw = raw.lower()
-        degree_found = None
-        for kw in ["ph.d", "phd", "doctoral", "m.tech", "mtech", "mba", "bba",
-                   "m.sc", "msc", "m.e", "master", "postgraduate",
-                   "b.tech", "btech", "b.sc", "bsc", "b.e", "be",
-                   "b.com", "bcom", "bachelor", "graduate",
-                   "diploma", "associate", "12th", "10th",
-                   "higher secondary", "secondary"]:
-            if kw in lower_raw:
-                degree_found = kw.upper().replace(".", "")
-                break
-
-        if degree_found:
-            parsed["degree"] = degree_found
-
-        # Try to extract field of study (after "in" or "of")
-        in_match = re.search(r'\bin\s+([A-Za-z\s&]+?)(?:\s*[-,\(]|$)', raw, re.IGNORECASE)
-        if in_match:
-            field = in_match.group(1).strip()
-            if len(field) > 2:
-                parsed["field"] = field.title()
-
-        # Institution: look for University / College / Institute / School keywords
-        inst_match = re.search(
-            r'([A-Za-z\s\(\)]+(?:University|College|Institute|School|Academy|IIT|NIT|BITS|VIT|SRM)[A-Za-z\s,\.]*)',
-            raw, re.IGNORECASE
-        )
-        if inst_match:
-            parsed["institution"] = inst_match.group(0).strip().title()
-
-        if parsed:
-            parsed.setdefault("raw_line", raw)
-            structured.append(parsed)
-
-    return structured
-
-
-# ---------------------------------------------------------------------------
-# Experience extraction
-# ---------------------------------------------------------------------------
-
-_ROLE_KEYWORDS = [
-    "engineer", "developer", "analyst", "intern", "manager", "lead",
-    "architect", "consultant", "scientist", "researcher", "designer",
-    "associate", "officer", "executive", "specialist", "trainee",
-]
-
-_DURATION_PATTERN = re.compile(
-    r'(?:'
-    r'(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*'
-    r'\s*[\-–—]\s*'
-    r'(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|\d{4}\s*[\-–—]\s*(?:\d{4}|present|current|till date|ongoing)'
-    r')',
-    re.IGNORECASE
-)
-
-
-def _looks_like_role_line(line: str) -> bool:
-    lower = line.lower()
-    return any(kw in lower for kw in _ROLE_KEYWORDS)
+        entry["description"] = " ".join(entry["bullets"])
+    return entries
 
 
 def extract_experience(sections: Dict[str, str]) -> List[Dict]:
-    """
-    Extract work experience / internship entries.
-
-    Returns list of dicts: {company, role, duration, description}.
-    """
-    exp_text = sections.get("experience", "")
-    if not exp_text.strip():
-        return []
-
-    lines = [l.strip() for l in exp_text.split('\n') if l.strip()]
-    entries = []
-    current: Optional[Dict] = None
-
-    for line in lines:
-        duration_match = _DURATION_PATTERN.search(line)
-        if _looks_like_role_line(line) or duration_match:
-            if current:
-                entries.append(current)
-            current = {
-                "role": line if _looks_like_role_line(line) else "",
-                "duration": duration_match.group(0) if duration_match else "",
-                "description": "",
-            }
-        else:
-            if current:
-                # Accumulate description
-                if current["description"]:
-                    current["description"] += " " + line
-                else:
-                    # If role is empty, first non-role line might be company
-                    if not current.get("company") and len(line) < 60:
-                        current["company"] = line
-                    else:
-                        current["description"] += line
-
-    if current:
-        entries.append(current)
-
-    # Clean up empty strings
-    return [
-        {k: v for k, v in e.items() if v}
-        for e in entries
-    ]
-
-
-# ---------------------------------------------------------------------------
-# Project extraction
-# ---------------------------------------------------------------------------
-
-_TECH_PATTERN = re.compile(
-    r'(?:Technologies?|Tech Stack|Built with|Developed using|Using|Stack)\s*[:\-]\s*(.+)',
-    re.IGNORECASE
-)
+    return _entries(sections.get("experience", ""), projects=False)
 
 
 def extract_projects(sections: Dict[str, str]) -> List[Dict]:
-    """
-    Extract project entries from the 'projects' section.
-
-    Returns list of dicts: {title, description, technologies}.
-    """
-    proj_text = sections.get("projects", "")
-    if not proj_text.strip():
-        return []
-
-    lines = [l.strip() for l in proj_text.split('\n') if l.strip()]
-    entries = []
-    current: Optional[Dict] = None
-
-    for line in lines:
-        # A project title is usually a short line that doesn't start with bullet
-        is_bullet = line.startswith(('•', '-', '*', '·', '–', '►', '▸'))
-        if not is_bullet and len(line) < 80 and not line[0].islower():
-            # Likely a project title
-            if current:
-                entries.append(current)
-            current = {"title": line, "description": "", "technologies": ""}
-        else:
-            if current:
-                tech_match = _TECH_PATTERN.search(line)
-                if tech_match:
-                    current["technologies"] = tech_match.group(1).strip()
-                else:
-                    desc_line = line.lstrip('•-*·–►▸ ')
-                    if current["description"]:
-                        current["description"] += " " + desc_line
-                    else:
-                        current["description"] = desc_line
-
-    if current:
-        entries.append(current)
-
-    return [
-        {k: v for k, v in e.items() if v}
-        for e in entries
-    ]
+    return _entries(sections.get("projects", ""), projects=True)
 
 
-# ---------------------------------------------------------------------------
 # Certification extraction
 # ---------------------------------------------------------------------------
 
@@ -498,7 +414,7 @@ def extract_certifications(sections: Dict[str, str]) -> List[str]:
     if not cert_text.strip():
         return []
 
-    lines = [l.strip().lstrip('•-*·–►▸ ') for l in cert_text.split('\n') if l.strip()]
+    lines = [line.strip().lstrip(_MARKERS) for line in cert_text.splitlines()]
     # Deduplicate while preserving order
     seen: set[str] = set()
     certs = []
