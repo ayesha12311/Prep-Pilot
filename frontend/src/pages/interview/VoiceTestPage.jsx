@@ -259,19 +259,28 @@ export default function VoiceTestPage() {
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Points</span>
                     <span className="font-mono font-semibold text-theme-primary">
-                      {landmarkMetrics.landmarkCount}
+                      {typeof landmarkMetrics.landmarkCount === 'number' &&
+                      Number.isFinite(landmarkMetrics.landmarkCount)
+                        ? landmarkMetrics.landmarkCount
+                        : 'N/A'}
                     </span>
                   </div>
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Eye contact</span>
                     <span className="font-mono font-semibold text-theme-primary">
-                      {landmarkMetrics.eyeContactPct}%
+                      {typeof landmarkMetrics.eyeContactPct === 'number' &&
+                      Number.isFinite(landmarkMetrics.eyeContactPct)
+                        ? `${landmarkMetrics.eyeContactPct}%`
+                        : 'N/A'}
                     </span>
                   </div>
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">
                     <span className="text-theme-muted block">Head stability</span>
                     <span className="font-mono font-semibold text-theme-primary">
-                      {landmarkMetrics.headStability}%
+                      {typeof landmarkMetrics.headStability === 'number' &&
+                      Number.isFinite(landmarkMetrics.headStability)
+                        ? `${landmarkMetrics.headStability}%`
+                        : 'N/A'}
                     </span>
                   </div>
                   <div className="rounded bg-theme-surface p-2 border border-theme-subtle">

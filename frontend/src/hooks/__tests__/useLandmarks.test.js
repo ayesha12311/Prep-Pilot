@@ -497,4 +497,164 @@ describe('useLandmarks', () => {
     expect(result.current.metrics.eyeContactPct).toBe(0);
     unmount();
   });
+
+  it('emits detectorFailed: true and eyeContactPct: null when detector initialization fails', async () => {
+    FilesetResolver.forVisionTasks.mockRejectedValueOnce(new Error('WASM load failed'));
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const videoRef = { current: video };
+    const { result } = renderHook(() => useLandmarks(videoRef));
+
+    await act(async () => {
+      const ok = await result.current.startDetection();
+      expect(ok).toBe(false);
+    });
+
+    expect(result.current.isReady).toBe(false);
+    expect(result.current.landmarks).toBeNull();
+    expect(result.current.metrics).toMatchObject({
+      faceDetected: false,
+      detectorFailed: true,
+      landmarkCount: 0,
+      eyeContactPct: null,
+    });
+    expect(result.current.error).toContain('Audio-only mode still works');
+
+    warnSpy.mockRestore();
+  });
+
+  it('preserves 150ms face cadence while subsampling pose (450ms) and hand (>=200ms) trackers', async () => {
+    const poseRow = Array.from({ length: 13 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
+    poseRow[11] = { x: 0.35, y: 0.65, visibility: 0.95 };
+    poseRow[12] = { x: 0.65, y: 0.65, visibility: 0.95 };
+    mockPoseDetect.mockReturnValue({ landmarks: [poseRow] });
+    mockHandDetect.mockReturnValue({ landmarks: [hand(0.4)] });
+
+    const { result, unmount, frame } = await startWithClock();
+    mockDetectForVideo.mockClear();
+    mockPoseDetect.mockClear();
+    mockHandDetect.mockClear();
+
+    for (let t = 1150; t <= 2050; t += 150) {
+      frame(t);
+    }
+
+    // 7 ticks at 150ms: 1150, 1300, 1450, 1600, 1750, 1900, 2050
+    expect(mockDetectForVideo).toHaveBeenCalledTimes(7);
+    // Pose runs at 1150, 1600, 2050
+    expect(mockPoseDetect).toHaveBeenCalledTimes(3);
+    // Hand (>=200ms) runs at 1150, 1450, 1750, 2050
+    expect(mockHandDetect).toHaveBeenCalledTimes(4);
+    // Cached auxiliary metrics remain available on skipped ticks (e.g. 1900 / 2050).
+    expect(result.current.metrics.postureStability).toBe(100);
+    expect(result.current.metrics.handsDetected).toBe(1);
+
+    unmount();
+  });
+
+  it('defers HandLandmarker to the next tick when Face + Pose exceed the 25ms frame budget', async () => {
+    let now = 1000;
+    mockNow(() => now);
+    const poseRow = Array.from({ length: 13 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
+    poseRow[11] = { x: 0.35, y: 0.65, visibility: 0.95 };
+    poseRow[12] = { x: 0.65, y: 0.65, visibility: 0.95 };
+
+    mockDetectForVideo.mockImplementation(() => {
+      now += 10;
+      return {
+        faceLandmarks: [[{ x: 0.5, y: 0.5, z: -0.02 }, { x: 0.51, y: 0.52, z: -0.03 }]],
+      };
+    });
+    mockPoseDetect.mockImplementation(() => {
+      now += 20; // Face (10ms) + Pose (20ms) = 30ms >= 25ms
+      return { landmarks: [poseRow] };
+    });
+    mockHandDetect.mockReturnValue({ landmarks: [hand(0.4)] });
+
+    const videoRef = { current: video };
+    const { result, unmount } = renderHook(() => useLandmarks(videoRef));
+    await act(async () => {
+      await result.current.startDetection();
+    });
+    await flush();
+
+    mockDetectForVideo.mockClear();
+    mockPoseDetect.mockClear();
+    mockHandDetect.mockClear();
+
+    // Tick 1: Face + Pose spend 30ms, so Hand is deferred off this tick.
+    now = 1200;
+    act(() => {
+      rafCallbacks[rafCallbacks.length - 1]?.();
+    });
+    expect(mockDetectForVideo).toHaveBeenCalledTimes(1);
+    expect(mockPoseDetect).toHaveBeenCalledTimes(1);
+    expect(mockHandDetect).toHaveBeenCalledTimes(0);
+    expect(result.current.metrics.postureStability).toBe(100);
+
+    // Tick 2 (150ms later): Pose is not due, so Hand runs within budget.
+    now = 1350;
+    act(() => {
+      rafCallbacks[rafCallbacks.length - 1]?.();
+    });
+    expect(mockDetectForVideo).toHaveBeenCalledTimes(2);
+    expect(mockPoseDetect).toHaveBeenCalledTimes(1);
+    expect(mockHandDetect).toHaveBeenCalledTimes(1);
+    expect(result.current.metrics.handsDetected).toBe(1);
+
+    unmount();
+  });
+
+  it('prevents permanent starvation of auxiliary models when FaceLandmarker exceeds 25ms', async () => {
+    let now = 1000;
+    mockNow(() => now);
+    const poseRow = Array.from({ length: 13 }, () => ({ x: 0.5, y: 0.5, visibility: 0.9 }));
+    poseRow[11] = { x: 0.35, y: 0.65, visibility: 0.95 };
+    poseRow[12] = { x: 0.65, y: 0.65, visibility: 0.95 };
+
+    mockDetectForVideo.mockImplementation(() => {
+      now += 30; // Slow CPU: Face alone exceeds 25ms
+      return {
+        faceLandmarks: [[{ x: 0.5, y: 0.5, z: -0.02 }, { x: 0.51, y: 0.52, z: -0.03 }]],
+      };
+    });
+    mockPoseDetect.mockReturnValue({ landmarks: [poseRow] });
+    mockHandDetect.mockReturnValue({ landmarks: [hand(0.4)] });
+
+    const videoRef = { current: video };
+    const { result, unmount } = renderHook(() => useLandmarks(videoRef));
+    await act(async () => {
+      await result.current.startDetection();
+    });
+    await flush();
+
+    mockPoseDetect.mockClear();
+    mockHandDetect.mockClear();
+
+    const step = (t) => {
+      now = t;
+      act(() => {
+        rafCallbacks[rafCallbacks.length - 1]?.();
+      });
+    };
+
+    // First due tick: both Pose and Hand defer rather than piling onto a 30ms frame.
+    step(1200);
+    expect(mockPoseDetect).toHaveBeenCalledTimes(0);
+    expect(mockHandDetect).toHaveBeenCalledTimes(0);
+
+    // Second tick (1400): Hand defers a 2nd time; Pose not yet 450ms from 1200 (was never run, so poseDue=true -> runs after 1 skip!).
+    step(1400);
+    expect(mockPoseDetect).toHaveBeenCalledTimes(1);
+    // Because Pose ran on this frame, Hand still does not pile onto the same frame.
+    expect(mockHandDetect).toHaveBeenCalledTimes(0);
+
+    // Third tick (1600): Pose is not due; Hand has deferred twice, so it runs now.
+    step(1600);
+    expect(mockPoseDetect).toHaveBeenCalledTimes(1);
+    expect(mockHandDetect).toHaveBeenCalledTimes(1);
+    expect(result.current.metrics.postureStability).toBe(100);
+    expect(result.current.metrics.handsDetected).toBe(1);
+
+    unmount();
+  });
 });

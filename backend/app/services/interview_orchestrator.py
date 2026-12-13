@@ -282,6 +282,8 @@ async def _save_temp_audio(audio: UploadFile) -> str:
 def _parse_landmarks(landmarks_raw: Optional[str], camera_opt_in: bool) -> Optional[Dict[str, Any]]:
     if not landmarks_raw or not camera_opt_in:
         return None
+    if len(landmarks_raw.encode("utf-8")) > 131_072:
+        return None
     try:
         parsed = json.loads(landmarks_raw)
     except Exception:

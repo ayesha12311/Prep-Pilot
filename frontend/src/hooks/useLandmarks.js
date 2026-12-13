@@ -15,6 +15,9 @@ const POSE_MODEL_URL =
 const HAND_MODEL_URL =
   'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
 const STATE_THROTTLE_MS = 150;
+const POSE_THROTTLE_MS = 450; // Run shoulder pose at ~1/3 of the 150ms face cadence.
+const HAND_THROTTLE_MS = 200; // Subsample hands (every ~300ms on 150ms face ticks).
+const MAX_FRAME_INFERENCE_MS = 25; // Defer remaining auxiliary CPU work if frame budget is spent.
 const MIN_SHOULDER_VISIBILITY = 0.35;
 const HAND_MOVEMENT_THRESHOLD = 0.018;
 // A burst ends only when the hands were seen resting: at least this long since
@@ -221,6 +224,13 @@ export function useLandmarks(videoRef) {
   const detectionEpochRef = useRef(0);
   const lastFrameTimeRef = useRef(0);
   const lastEmitTimeRef = useRef(0);
+  const lastPoseTimeRef = useRef(0);
+  const lastHandTimeRef = useRef(0);
+  const lastPostureStabilityRef = useRef(null);
+  const lastGestureFrequencyRef = useRef(null);
+  const lastHandsDetectedRef = useRef(0);
+  const poseSkipsRef = useRef(0);
+  const handSkipsRef = useRef(0);
   const previousNoseRef = useRef(null);
   const previousShoulderRef = useRef(null);
   const handTrackerRef = useRef(createHandTracker());
@@ -234,6 +244,14 @@ export function useLandmarks(videoRef) {
     previousNoseRef.current = null;
     previousShoulderRef.current = null;
     handTrackerRef.current = createHandTracker();
+    lastEmitTimeRef.current = 0;
+    lastPoseTimeRef.current = 0;
+    lastHandTimeRef.current = 0;
+    lastPostureStabilityRef.current = null;
+    lastGestureFrequencyRef.current = null;
+    lastHandsDetectedRef.current = 0;
+    poseSkipsRef.current = 0;
+    handSkipsRef.current = 0;
   }, []);
 
   const stopDetection = useCallback(() => {
@@ -375,6 +393,7 @@ export function useLandmarks(videoRef) {
           ) {
             lastEmitTimeRef.current = now;
 
+            const frameWorkStart = performance.now();
             let result;
             try {
               result = landmarker.detectForVideo(video, now);
@@ -396,31 +415,64 @@ export function useLandmarks(videoRef) {
             }
             const face = result?.faceLandmarks?.[0];
 
-            let postureStability = null;
-            if (poseLandmarkerRef.current) {
-              try {
-                const poseRes = poseLandmarkerRef.current.detectForVideo(video, now);
-                const posture = computeShoulderPosture(
-                  poseRes?.landmarks,
-                  previousShoulderRef.current
-                );
-                previousShoulderRef.current = posture.shoulderMidpoint;
-                postureStability = posture.postureStability;
-              } catch {
-                postureStability = null;
+            // Subsample shoulder pose (~450ms) and hand gestures (>=200ms) and guard
+            // auxiliary CPU work with a frame budget + bounded deferral to prevent starvation.
+            let postureStability = lastPostureStabilityRef.current;
+            let poseRanThisFrame = false;
+            const poseDue =
+              lastPoseTimeRef.current === 0 ||
+              now - lastPoseTimeRef.current >= POSE_THROTTLE_MS;
+            if (poseLandmarkerRef.current && poseDue) {
+              const withinBudget =
+                performance.now() - frameWorkStart < MAX_FRAME_INFERENCE_MS;
+              if (withinBudget || poseSkipsRef.current >= 1) {
+                poseSkipsRef.current = 0;
+                poseRanThisFrame = true;
+                try {
+                  const poseRes = poseLandmarkerRef.current.detectForVideo(video, now);
+                  const posture = computeShoulderPosture(
+                    poseRes?.landmarks,
+                    previousShoulderRef.current
+                  );
+                  previousShoulderRef.current = posture.shoulderMidpoint;
+                  postureStability = posture.postureStability;
+                  lastPostureStabilityRef.current = postureStability;
+                } catch {
+                  postureStability = null;
+                  lastPostureStabilityRef.current = null;
+                } finally {
+                  lastPoseTimeRef.current = now;
+                }
+              } else {
+                poseSkipsRef.current += 1;
               }
             }
 
-            let gestureFrequency = null;
-            let handsDetected = 0;
-            if (handLandmarkerRef.current) {
-              try {
-                const handRes = handLandmarkerRef.current.detectForVideo(video, now);
-                const hands = handRes?.landmarks || [];
-                handsDetected = hands.length;
-                gestureFrequency = updateHandGestureTracker(hands, handTrackerRef.current, now);
-              } catch {
-                gestureFrequency = null;
+            let gestureFrequency = lastGestureFrequencyRef.current;
+            let handsDetected = lastHandsDetectedRef.current;
+            const handDue =
+              lastHandTimeRef.current === 0 ||
+              now - lastHandTimeRef.current >= HAND_THROTTLE_MS;
+            if (handLandmarkerRef.current && handDue) {
+              const withinBudget =
+                performance.now() - frameWorkStart < MAX_FRAME_INFERENCE_MS;
+              if (withinBudget || (!poseRanThisFrame && handSkipsRef.current >= 2)) {
+                handSkipsRef.current = 0;
+                try {
+                  const handRes = handLandmarkerRef.current.detectForVideo(video, now);
+                  const hands = handRes?.landmarks || [];
+                  handsDetected = hands.length;
+                  gestureFrequency = updateHandGestureTracker(hands, handTrackerRef.current, now);
+                  lastHandsDetectedRef.current = handsDetected;
+                  lastGestureFrequencyRef.current = gestureFrequency;
+                } catch {
+                  gestureFrequency = null;
+                  lastGestureFrequencyRef.current = null;
+                } finally {
+                  lastHandTimeRef.current = now;
+                }
+              } else {
+                handSkipsRef.current += 1;
               }
             }
 
@@ -478,6 +530,18 @@ export function useLandmarks(videoRef) {
       if (isMountedRef.current && detectionEpochRef.current === myEpoch) {
         setError('Face landmark detection could not be started. Audio-only mode still works.');
         setIsReady(false);
+        setLandmarks(null);
+        setMetrics({
+          faceDetected: false,
+          detectorFailed: true,
+          landmarkCount: 0,
+          eyeContactPct: null,
+          headStability: null,
+          postureStability: null,
+          gestureFrequency: null,
+          handsDetected: 0,
+          timestampMs: Math.round(performance.now()),
+        });
       }
       return false;
     }

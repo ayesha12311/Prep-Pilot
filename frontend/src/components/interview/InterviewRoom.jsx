@@ -298,7 +298,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, initialT
   const [cameraActive, setCameraActive] = useState(false);
   const cameraActiveRef = useRef(false);
   const latestVisualSampleRef = useRef(null);
-  // Snapshot frozen at the first submit of an answer and reused by retries: { payload } or null.
+  // Snapshot frozen at the first submit of an answer and reused by retries: { source, payload } or null.
   const heldVisualRef = useRef(null);
 
   const {
@@ -598,8 +598,19 @@ export default function InterviewRoom({ sessionId, interviewId, camera, initialT
     ) return;
 
     const question = snapshot.questions[snapshot.index];
-    if (!heldVisualRef.current) {
-      heldVisualRef.current = { payload: latestVisualSampleRef.current?.payload ?? null };
+    const source = blob ? 'audio' : 'text';
+    // Reuse a valid snapshot across retries of the same mode, but refresh if the prior
+    // snapshot was null (e.g. captured before frames arrived / camera toggled) or if the
+    // candidate fell back from a failed recording to a typed answer.
+    if (
+      !heldVisualRef.current ||
+      heldVisualRef.current.payload == null ||
+      heldVisualRef.current.source !== source
+    ) {
+      heldVisualRef.current = {
+        source,
+        payload: latestVisualSampleRef.current?.payload ?? heldVisualRef.current?.payload ?? null,
+      };
     }
     const held = heldVisualRef.current; // read after transcription: the camera may be turned off meanwhile
     latestVisualSampleRef.current = null;
@@ -1238,15 +1249,17 @@ export default function InterviewRoom({ sessionId, interviewId, camera, initialT
               {cameraActive && (
                 <p className="w-fit rounded-lg bg-black/60 px-3 py-1">
                   {isAnswering
-                    ? landmarksReady
-                      ? landmarkMetrics?.faceDetected
-                        ? `Tracking active (numerical only) • Eye contact ${landmarkMetrics.eyeContactPct}%${
-                            typeof landmarkMetrics.postureStability === 'number' ? ` • Posture ${landmarkMetrics.postureStability}%` : ''
-                          }${
-                            typeof landmarkMetrics.gestureFrequency === 'number' ? ` • Gestures ${landmarkMetrics.gestureFrequency}/min` : ''
-                          }`
-                        : 'Tracking active (numerical only) • Looking for face…'
-                      : 'Preparing browser landmark tracking…'
+                    ? landmarkMetrics?.detectorFailed
+                      ? 'Landmark tracking unavailable • Audio-only mode continues'
+                      : landmarksReady
+                        ? landmarkMetrics?.faceDetected
+                          ? `Tracking active (numerical only) • Eye contact ${landmarkMetrics.eyeContactPct}%${
+                              typeof landmarkMetrics.postureStability === 'number' ? ` • Posture ${landmarkMetrics.postureStability}%` : ''
+                            }${
+                              typeof landmarkMetrics.gestureFrequency === 'number' ? ` • Gestures ${landmarkMetrics.gestureFrequency}/min` : ''
+                            }`
+                          : 'Tracking active (numerical only) • Looking for face…'
+                        : 'Preparing browser landmark tracking…'
                     : 'Tracking paused until your turn to answer'}
                   {landmarksError ? ` (${landmarksError})` : ''}
                 </p>

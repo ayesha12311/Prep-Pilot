@@ -509,3 +509,65 @@ it('still sends the snapshot when the interview is ended during transcription', 
   await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
   expect(submit.mock.calls[0][1].landmarks.metrics.eyeContactPct).toBe(91);
 });
+
+it('shows audio-only status when landmark detector failure occurs', async () => {
+  const tracking = mockFaceTracking();
+  tracking.isReady = false;
+  tracking.metrics = { faceDetected: false, detectorFailed: true, eyeContactPct: null };
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 34, question_text: 'Status?' }]);
+
+  render(<InterviewRoom sessionId={42} interviewId={34} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+
+  expect(await screen.findByText(/Landmark tracking unavailable • Audio-only mode continues/)).toBeTruthy();
+});
+
+it('captures visual data on retry when the initial failed attempt had a null snapshot', async () => {
+  const tracking = mockFaceTracking();
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 35, question_text: 'Retry null?' }]);
+  const submit = vi.spyOn(api, 'submitInterviewAnswer')
+    .mockRejectedValueOnce(new Error('Network error'))
+    .mockResolvedValue({ action: 'next', transcript: 'Answer' });
+
+  render(<InterviewRoom sessionId={42} interviewId={35} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+
+  // First attempt submits before any landmark sample has arrived.
+  await answerByTyping('Answer');
+  await screen.findByText(/Network error/);
+  expect(submit.mock.calls[0][1].landmarks).toBeUndefined();
+
+  // A landmark sample arrives before the candidate retries.
+  tracking.sample(84);
+  await answerByTyping('Answer again');
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+  expect(submit.mock.calls[1][1].landmarks.metrics.eyeContactPct).toBe(84);
+});
+
+it('refreshes the visual snapshot on typed-answer fallback after a failed audio submission', async () => {
+  const tracking = mockFaceTracking();
+  tracking.stopDetection.mockImplementation(() => {
+    tracking.landmarks = null;
+    tracking.metrics = null;
+  });
+  tracking.sample(55);
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 36, question_text: 'Fallback?' }]);
+  vi.spyOn(api, 'transcribeInterviewAudio').mockRejectedValueOnce(new Error('STT failed'));
+  const submit = vi.spyOn(api, 'submitInterviewAnswer').mockResolvedValue({ action: 'next', transcript: 'Typed' });
+
+  render(<InterviewRoom sessionId={42} interviewId={36} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+
+  fireEvent.click(await screen.findByText('Record answer'));
+  fireEvent.click(await screen.findByText('Finish answer'));
+  await screen.findByText(/STT failed/);
+
+  // New frames arrive while the candidate types a fallback answer.
+  tracking.sample(88);
+  await answerByTyping('Typed fallback');
+  await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+  expect(submit.mock.calls[0][1].landmarks.metrics.eyeContactPct).toBe(88);
+});
