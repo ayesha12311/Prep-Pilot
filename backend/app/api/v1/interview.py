@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, UploadFile, File, Form, status
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
+from contextlib import contextmanager
 from typing import List, Optional, Dict, Any
 from datetime import datetime
 import json
@@ -57,6 +58,33 @@ def api_error(status_code: int, message: str, code: str) -> JSONResponse:
         status_code=status_code,
         content={"error": message, "code": code},
     )
+
+
+def _finished_interview_error() -> JSONResponse:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        "This interview has already finished. Start a new interview to continue.",
+        "INTERVIEW_FINISHED",
+    )
+
+
+@contextmanager
+def _temporary_audio(content: bytes):
+    """Close before processing so decoders can reopen the file on Windows."""
+    temp = tempfile.NamedTemporaryFile(mode="wb", suffix=".webm", prefix="prep_pilot_", delete=False)
+    path = temp.name
+    try:
+        with temp:
+            temp.write(content)
+        yield path
+    finally:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass  # Already removed.
+        except OSError:
+            # Exception details can include the user's local path.
+            logger.warning("Could not delete temporary interview audio file.")
 
 
 def _get_owned_candidate_session(session_id: int, user: User, db: Session) -> Optional[CandidateSession]:
@@ -214,7 +242,7 @@ def start_ai_interview(
 @router.get(
     "/ai/{interview_id}/questions",
     response_model=List[QuestionResponse],
-    responses={404: {"model": APIErrorResponse}},
+    responses={404: {"model": APIErrorResponse}, 409: {"model": APIErrorResponse}},
 )
 def get_interview_questions(
     interview_id: int,
@@ -231,6 +259,9 @@ def get_interview_questions(
             message=f"Interview with ID {interview_id} not found.",
             code="INTERVIEW_NOT_FOUND",
         )
+
+    if interview.status == "finished":
+        return _finished_interview_error()
 
     questions = (
         db.query(InterviewQuestion)
@@ -527,7 +558,6 @@ async def transcribe_audio(
         )
 
     max_size = 10 * 1024 * 1024
-    temp_path = None
 
     try:
         content = await audio.read(max_size + 1)
@@ -544,13 +574,8 @@ async def transcribe_audio(
                 code="AUDIO_TOO_LARGE",
             )
 
-        with tempfile.NamedTemporaryFile(
-            mode="wb", suffix=".webm", prefix="prep_pilot_", delete=False
-        ) as temp_file:
-            temp_file.write(content)
-            temp_path = temp_file.name
-
-        result = transcribe_audio_file(temp_path)
+        with _temporary_audio(content) as temp_path:
+            result = transcribe_audio_file(temp_path)
         return TranscribeResponse(**result)
 
     except STTError as exc:
@@ -575,18 +600,13 @@ async def transcribe_audio(
             code="TRANSCRIPTION_FAILED",
         )
     finally:
-        if temp_path and os.path.exists(temp_path):
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
         await audio.close()
 
 
 @router.post(
     "/ai/{interview_id}/answer",
     response_model=AnswerSubmitResponse,
-    responses={404: {"model": APIErrorResponse}},
+    responses={404: {"model": APIErrorResponse}, 409: {"model": APIErrorResponse}},
 )
 async def submit_turn_answer(
     interview_id: int,
@@ -610,6 +630,9 @@ async def submit_turn_answer(
             message=f"Interview {interview_id} not found.",
             code="INTERVIEW_NOT_FOUND",
         )
+
+    if interview.status == "finished":
+        return _finished_interview_error()
 
     question = (
         db.query(InterviewQuestion)
@@ -639,20 +662,10 @@ async def submit_turn_answer(
     final_text = answer_text or ""
     speech_eval = None
     if audio:
-        temp = tempfile.NamedTemporaryFile(suffix=".webm", delete=False)
-        temp_path = temp.name
-        try:
-            with temp:
-                temp.write(await audio.read())
+        with _temporary_audio(await audio.read()) as temp_path:
             if not final_text:
                 final_text = transcribe(temp_path).get("transcript", "")
             speech_eval = await run_in_threadpool(evaluate_speech, temp_path, final_text)
-        finally:
-            if os.path.exists(temp_path):
-                try:
-                    os.remove(temp_path)
-                except Exception:
-                    pass
 
     landmark_dict = None
     if landmarks and interview.camera_opt_in:
