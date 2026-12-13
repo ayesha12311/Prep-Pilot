@@ -2,109 +2,77 @@ import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
+import { ArrowLeft, Download } from 'lucide-react';
+import { assessment, title, disclaimer } from './assessment';
 
-const card = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0d111d] sm:p-6';
-const muted = 'text-sm text-slate-600 dark:text-slate-300';
-const link = 'font-semibold text-indigo-700 hover:underline dark:text-indigo-300';
-const score = value => value == null ? 'Not scored' : `${value} / 10`;
 const pending = report => ['pending', 'in_progress', 'processing'].includes(report?.status);
+const heading = 'mb-3 text-lg font-bold text-blue-800 dark:text-blue-300';
+const rule = 'border-slate-200 dark:border-slate-700';
 
-const hasAnswer = turn => Boolean((turn.answer ?? turn.transcript)?.trim());
-
-function average(answers, field) {
-  const values = answers.map(turn => turn[field])
-    .filter(value => Number.isFinite(value) && value >= 0 && value <= 10);
-  if (!values.length) return null;
-  return Math.round(10 * values.reduce((sum, value) => sum + value, 0) / values.length) / 10;
-}
-
-function Feedback({ turn }) {
-  const answer = turn.answer ?? turn.transcript;
+function Table({ data, label }) {
+  if (!data.length) return null;
   return (
-    <div className="space-y-3">
-      <p className="whitespace-pre-wrap">{answer}</p>
-      <dl className="grid gap-3 sm:grid-cols-2">
-        {[
-          ['Content', turn.content_score, turn.content_reasoning],
-          ['Communication', turn.comm_score, turn.comm_notes],
-        ].map(([label, value, notes]) => (
-          <div key={label} className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <dt className="text-sm font-semibold">{label} · {score(value)}</dt>
-            {notes && <dd className={muted}>{notes}</dd>}
-          </div>
+    <table aria-label={label} className={`w-full table-fixed border-y text-left text-sm ${rule}`}>
+      <tbody>
+        {data.map(([name, value]) => (
+          <tr key={name} className={`border-b align-top ${rule}`}>
+            <th scope="row" className="w-2/5 bg-slate-50 px-3 py-2 font-medium dark:bg-slate-800">{name}</th>
+            <td className="whitespace-pre-wrap px-3 py-2 tabular-nums">{value}</td>
+          </tr>
         ))}
-      </dl>
-      {turn.speech_metrics?.score != null && <p className={muted}>Speech · {score(turn.speech_metrics.score)}</p>}
-      {turn.visual_metrics?.score != null && <p className={muted}>Visual · {score(turn.visual_metrics.score)}</p>}
-    </div>
+      </tbody>
+    </table>
   );
 }
 
-function Results({ report }) {
-  const questions = (report.per_question ?? [])
-    .map(question => ({
-      ...question,
-      follow_ups: (question.follow_ups ?? []).filter(hasAnswer),
-    }))
-    .filter(question => hasAnswer(question) || question.follow_ups.length)
-    .sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0));
-  const answers = questions.flatMap(question => [question, ...question.follow_ups]).filter(hasAnswer);
-  if (!answers.length) {
-    return (
-      <section className={card}>
-        <h2 className="mb-2 text-xl font-bold">Not scored</h2>
-        <p className={muted}>The interview ended before any answers were recorded.</p>
-      </section>
-    );
-  }
-
+function Results({ data }) {
   return (
     <>
-      <section className="rounded-2xl bg-gradient-to-br from-indigo-700 to-purple-800 p-6 text-white">
-        <h2 className="font-medium">Overall score</h2>
-        <p className="my-2 text-4xl font-bold tabular-nums">{score(report.overall_score)}</p>
-        <dl className="mt-5 grid gap-4 border-t border-white/30 pt-4 sm:grid-cols-3">
-          {[
-            ['Answers', answers.length],
-            ['Average content', score(average(answers, 'content_score'))],
-            ['Average communication', score(average(answers, 'comm_score'))],
-          ].map(([label, value]) => (
-            <div key={label}>
-              <dt className="text-sm text-indigo-100">{label}</dt>
-              <dd className="text-xl font-bold tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
-        {report.speech_score != null && <p className="mt-3">Speech · {score(report.speech_score)}</p>}
-        {report.visual_score != null && <p className="mt-3">Visual · {score(report.visual_score)}</p>}
+      {data.header.length > 0 && <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+        {data.header.map(([label, value]) => (
+          <div key={label}>
+            <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">{label}</dt>
+            <dd className="mt-1 font-medium">{value}</dd>
+          </div>
+        ))}
+      </dl>}
+      <section>
+        <h2 className={heading}>Score summary</h2>
+        <Table data={data.summary} label="Score summary" />
+        {data.empty && <p className="mt-3">{data.empty}</p>}
       </section>
-      <div className="grid gap-4 sm:grid-cols-2">
-        {[['Strengths', report.strengths], ['Weaknesses', report.weaknesses]].map(([title, items]) =>
-          items?.length > 0 && <section key={title} className={card}>
-            <h2 className="mb-2 font-bold">{title}</h2>
-            <ul className={`list-disc space-y-2 pl-5 ${muted}`}>
-              {items.map((item, i) => <li key={i}>{item}</li>)}
+      {!data.empty && <>
+        {data.sections.map(([label, items]) => (
+          <section key={label}>
+            <h2 className={heading}>{label}</h2>
+            <ul className="list-disc space-y-1 pl-5 marker:text-blue-700 dark:marker:text-blue-300">
+              {items.map((item, i) => <li className="whitespace-pre-wrap" key={i}>{item}</li>)}
             </ul>
           </section>
-        )}
-      </div>
-      {report.advice && <section className={card}>
-        <h2 className="mb-2 font-bold">Advice</h2>
-        <p className={`whitespace-pre-wrap ${muted}`}>{report.advice}</p>
-      </section>}
-      <h2 className="text-xl font-bold">Question review</h2>
-      {questions.map((question, i) => (
-        <article key={question.question_id ?? i} className={`${card} space-y-4`}>
-          <h3 className="font-bold">{i + 1}. {question.question_text}</h3>
-          {hasAnswer(question) && <Feedback turn={question} />}
-          {question.follow_ups?.map((turn, index) => (
-            <section key={turn.answer_id ?? index} className="space-y-2 border-l-2 border-indigo-400 pl-4">
-              <h4 className="font-semibold">Follow-up {index + 1}{turn.probe_type && ` · ${turn.probe_type}`}</h4>
-              <Feedback turn={turn} />
-            </section>
+        ))}
+        <section>
+          <h2 className={heading}>Question-by-question review</h2>
+          {data.review.map(({ heading: question, entries }, i) => (
+            <article key={i} className={`space-y-4 border-t py-5 ${rule}`}>
+              <h3 className="text-base font-semibold">{question}</h3>
+              {entries.map(({ label, probe, text, feedback }, j) => (
+                <div key={j} className={label ? 'border-l-2 border-blue-700 pl-4 dark:border-blue-300' : ''}>
+                  {label && <h4 className="font-semibold">{label}{probe && ` · ${probe}`}</h4>}
+                  <p className="my-2 whitespace-pre-wrap">{text}</p>
+                  <Table label={`${question} ${label ?? ''} feedback`} data={feedback} />
+                </div>
+              ))}
+            </article>
           ))}
-        </article>
-      ))}
+        </section>
+        {data.metrics.map(([label, rows]) => (
+          <section key={label}>
+            <h2 className={heading}>{label}</h2>
+            <Table data={rows} label={label} />
+          </section>
+        ))}
+      </>}
+      <footer className={`border-t pt-4 text-sm text-slate-600 dark:text-slate-400 ${rule}`}>{disclaimer}</footer>
     </>
   );
 }
@@ -138,18 +106,46 @@ export default function InterviewReport() {
     };
   }, [sessionId, interviewId, key]);
 
+  const [saving, setSaving] = useState(false);
+  const [downloadError, setDownloadError] = useState(false);
+  const data = report && !pending(report) ? assessment(report) : null;
+
+  async function download() {
+    setSaving(true);
+    setDownloadError(false);
+    try {
+      const { downloadAssessment } = await import('./assessmentPdf');
+      await downloadAssessment(data, report.id);
+    } catch {
+      setDownloadError(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <main className="mx-auto max-w-4xl space-y-5 break-words px-4 py-8 text-slate-900 dark:text-slate-100">
-      <Link className={link} to="/dashboard">Back to dashboard</Link>
-      <h1 className="text-3xl font-bold tracking-tight">Interview report</h1>
-      {error ? (
-        <div role="alert" className={card}>
-          <p>{error}</p>
-          <button className={link} onClick={() => setRetry(n => n + 1)}>Try again</button>
-        </div>
-      ) : !report ? <p role="status">Loading your report…</p>
-        : pending(report) ? <p role="status" className={card}>Report pending. This page will refresh automatically.</p>
-        : <Results report={report} />}
+    <main className="mx-auto max-w-4xl break-words px-3 py-6 text-sm leading-relaxed text-slate-900 dark:text-slate-100">
+      <nav className="mb-4 flex items-center justify-between gap-2" aria-label="Report actions">
+        <Link to="/interview" className={`flex items-center gap-2 rounded border bg-white px-4 py-2 font-semibold dark:bg-slate-900 ${rule}`}>
+          <ArrowLeft size={16} aria-hidden="true" /> Back
+        </Link>
+        {data && <button type="button" disabled={saving} onClick={download}
+          className="flex items-center gap-2 rounded bg-blue-800 px-4 py-2 font-semibold text-white hover:bg-blue-900 disabled:opacity-60">
+          <Download size={16} aria-hidden="true" />{saving ? 'Preparing PDF...' : 'Download PDF'}
+        </button>}
+      </nav>
+      {downloadError && <p role="alert">Could not create the PDF. Please try again.</p>}
+      <div className={`space-y-7 border bg-white p-5 dark:bg-slate-900 sm:p-12 ${rule}`}>
+        <h1 className="border-b-2 border-blue-800 pb-4 text-2xl font-bold tracking-tight dark:border-blue-300 sm:text-3xl">{title}</h1>
+        {error ? (
+          <div role="alert">
+            <p>{error}</p>
+            <button className="font-semibold underline" onClick={() => setRetry(n => n + 1)}>Try again</button>
+          </div>
+        ) : !report ? <p role="status">Loading your report...</p>
+          : pending(report) ? <p role="status">Report pending. This page will refresh automatically.</p>
+          : <Results data={data} />}
+      </div>
     </main>
   );
 }

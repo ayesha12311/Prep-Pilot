@@ -27,6 +27,7 @@ from app.schemas.interview import (
     AnswerSubmitResponse,
     InterviewFinishResponse,
     InterviewReportResponse,
+    InterviewAssessmentResponse,
     InterviewReportCreate,
     SlotBookingRequest,
     APIErrorResponse,
@@ -423,7 +424,7 @@ def finish_ai_interview(
 
 @router.get(
     "/report/{session_id}",
-    response_model=InterviewReportResponse,
+    response_model=InterviewAssessmentResponse,
     responses={404: {"model": APIErrorResponse}},
 )
 def get_interview_report(
@@ -445,11 +446,21 @@ def get_interview_report(
         )
 
     active_interview, report = select_attempt(db, session_id, interview_id)
+    started = active_interview.started_at if active_interview else None
+    ended = active_interview.ended_at if active_interview else None
+    header = dict(
+        candidate_name=user.full_name,
+        target_role=session.profile.target_role if session.profile else None,
+        started_at=started,
+        duration_seconds=int((ended - started).total_seconds())
+        if started and ended and ended >= started else None,
+    )
     if report:
-        return report_response(report)
+        return InterviewAssessmentResponse(**report_response(report).model_dump(), **header)
 
     if active_interview:
-        return InterviewReportResponse(
+        return InterviewAssessmentResponse(
+            **header,
             id=0,
             session_id=session_id,
             interview_id=active_interview.id,

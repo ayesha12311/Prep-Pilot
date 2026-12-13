@@ -56,7 +56,7 @@ it('reviews only answered turns in question order and averages each available sc
   expect(screen.getByText('Average content').nextElementSibling.textContent).toBe('3.3 / 10');
   expect(screen.getByText('Average communication').nextElementSibling.textContent).toBe('7.5 / 10');
   expect(screen.getAllByRole('heading', { level: 2 }).map(el => el.textContent)).toEqual([
-    'Overall score', 'Strengths', 'Weaknesses', 'Advice', 'Question review',
+    'Score summary', 'Strengths', 'Areas to improve', 'Recommendations', 'Question-by-question review',
   ]);
   const articles = screen.getAllByRole('article');
   expect(articles).toHaveLength(2);
@@ -73,13 +73,42 @@ it('allows retry and distinguishes a finished unscored report from pending', asy
   fireEvent.click(await screen.findByText('Try again'));
   await screen.findByText('Not scored');
   screen.getByText(/before any answers were recorded/);
-  expect(screen.queryByText('Question review')).toBeNull();
+  expect(screen.queryByText('Question-by-question review')).toBeNull();
   expect(screen.queryByRole('status')).toBeNull();
+  expect(screen.queryByText('Duration')).toBeNull();
+  expect(screen.queryByText('Candidate')).toBeNull();
 });
 
 it('shows pending before scoring', async () => {
   vi.spyOn(api, 'getInterviewReport').mockResolvedValue({ status: 'in_progress' });
   openReport();
   await screen.findByText(/Report pending/);
+  expect(screen.queryByText('Download PDF')).toBeNull();
   expect(screen.queryByText('Not scored')).toBeNull();
+});
+
+it('shows only stored header fields and places optional results after the review', async () => {
+  vi.spyOn(api, 'getInterviewReport').mockResolvedValue({
+    status: 'finished', candidate_name: 'Priya Shah', target_role: 'Analyst', id: 203,
+    started_at: '2026-02-12T10:30:00', mode: 'ai', duration_seconds: 3705,
+    per_question: [{ question_text: 'When?', answer: 'Today', visual_metrics: { posture_stability: 0 },
+      follow_ups: [{ transcript: 'This morning', speech_metrics: { wpm: 117, filler_count: 0 } }] }],
+  });
+  openReport();
+  await screen.findByText('Priya Shah');
+  expect(screen.getByRole('link', { name: 'Back' }).getAttribute('href')).toBe('/interview');
+  screen.getByRole('button', { name: 'Download PDF' });
+  screen.getByText('Prep-Pilot Interview Assessment Report');
+  screen.getByText('Analyst');
+  screen.getByText('AI interview');
+  screen.getByText('1 h 1 min 45 s');
+  screen.getByText('203');
+  screen.getByText(/Feb 2026/);
+  screen.getByText('Scores are AI-generated and intended for practice.');
+  expect(screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent)).toEqual([
+    'Score summary', 'Question-by-question review', 'Posture and visual results', 'Speech results',
+  ]);
+  expect(screen.getByText(/Posture stability/).nextElementSibling.textContent).toBe('0');
+  expect(screen.getByText(/Words per minute/).nextElementSibling.textContent).toBe('117');
+  expect(screen.queryByText('Average content')).toBeNull();
 });

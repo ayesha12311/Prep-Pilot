@@ -116,6 +116,13 @@ class InterviewReportResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 
+class InterviewAssessmentResponse(InterviewReportResponse):
+    candidate_name: Optional[str] = None
+    target_role: Optional[str] = None
+    started_at: Optional[datetime] = None
+    duration_seconds: Optional[int] = None
+
+
 # ============================================================================
 # LEGACY & HUMAN INTERVIEW SCHEMAS (Preserved for compatibility)
 # ============================================================================

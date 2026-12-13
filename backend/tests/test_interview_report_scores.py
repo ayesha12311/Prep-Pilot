@@ -1,4 +1,7 @@
+from datetime import datetime, timedelta
 from unittest.mock import Mock
+
+from app.models.profile import CandidateProfile
 
 import pytest
 
@@ -116,3 +119,27 @@ def test_nullable_migration_preserves_rows_and_index():
         assert conn.exec_driver_sql("SELECT * FROM interview_reports ORDER BY id").all() == [
             (5, 0), (6, 80), (7, None)
         ]
+
+
+def test_assessment_header_uses_requested_attempt_and_owned_profile(client, db_session):
+    session_id = 68
+    user = client.use_session(session_id)
+    start = datetime(2026, 4, 14, 10, 30)
+    attempt = InterviewSession(session_id=session_id, status="finished", started_at=start,
+                               ended_at=start + timedelta(seconds=125))
+    db_session.add_all([
+        CandidateProfile(session_id=session_id, user_id=user.id, target_role="Analyst", job_description="SQL"),
+        InterviewReport(session_id=session_id, interview_session=attempt, mode="ai",
+                        completed_at=start + timedelta(minutes=4)),
+    ])
+    db_session.commit()
+    url = f"/api/v1/interview/report/{session_id}"
+    result = client.get(url, params={"interview_id": attempt.id}).json()
+    assert result["candidate_name"] == user.full_name
+    assert result["target_role"] == "Analyst"
+    assert result["started_at"] == start.isoformat()
+    assert result["duration_seconds"] == 125
+    assert result["id"] == attempt.report.id
+    db_session.add(InterviewSession(session_id=session_id, status="in_progress"))
+    db_session.commit()
+    assert client.get(url).json()["duration_seconds"] is None
