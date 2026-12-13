@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useDashboard } from '../../hooks/useDashboard';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { VIEW_PATHS, pathToView } from '../../constants/routes';
@@ -28,7 +29,8 @@ import {
 export default function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
+  const { user, logout, sessionId } = useAuth();
+  const dashboard = useDashboard(sessionId, location.key);
   const { theme, isDark, toggleTheme } = useTheme();
 
   const view = pathToView(location.pathname);
@@ -299,14 +301,19 @@ export default function AppLayout() {
                 <span className="flex items-center gap-1.5">
                   <Zap className="w-3.5 h-3.5 text-cyan-400" /> Placement Readiness
                 </span>
-                <span className="font-mono text-cyan-400 font-bold">78%</span>
+                {dashboard.score != null && (
+                  <span className="font-mono text-cyan-400 font-bold">{dashboard.readiness}</span>
+                )}
               </div>
-              <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-1.5 rounded-full" style={{ width: '78%' }}></div>
-              </div>
-              <p className="text-[10px] text-slate-500 mt-2">
-                Complete Aptitude practice to reach 85% benchmark
-              </p>
+              {dashboard.score == null ? (
+                <p className="text-xs">{dashboard.readiness}</p>
+              ) : (
+                <div role="progressbar" aria-label="Placement Readiness" aria-valuenow={dashboard.score}
+                  className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                  <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-1.5 rounded-full"
+                    style={{ width: dashboard.readiness }} />
+                </div>
+              )}
             </div>
           </div>
         </aside>
@@ -546,7 +553,7 @@ export default function AppLayout() {
 
           {/* Main Content Area */}
           <main className="flex-1 pb-16">
-            <Outlet context={{ handleNav }} />
+            <Outlet context={{ handleNav, dashboard }} />
           </main>
 
           {/* Modern Footer */}
