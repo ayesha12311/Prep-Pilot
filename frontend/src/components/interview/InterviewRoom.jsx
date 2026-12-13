@@ -486,7 +486,6 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
       clearProgress(interviewId); // the interview is finished on the server even if this screen is gone
       if (!mountedRef.current) return;
       dispatch({ type: 'FINISH_DONE', result });
-      onFinished?.(result);
     } catch (err) {
       finishingRef.current = false;
       if (!mountedRef.current) return;
