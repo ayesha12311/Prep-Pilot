@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { Link, MemoryRouter, Route, Routes } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import { api } from '../../../services/api';
 import { useAuth } from '../../../context/AuthContext';
 import AppLayout from '../AppLayout';
@@ -25,20 +25,116 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function app(path = '/dashboard') {
+function app(path = '/dashboard', quizPage = <Link to="/aptitude/report">Finish quiz</Link>) {
   return (
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/dashboard" element={<UnifiedDashboard sessionId={42} />} />
           <Route path="/resume" element={<ResumeStudioPage sessionId={42} />} />
-          <Route path="/aptitude/quiz" element={<Link to="/aptitude/report">Finish quiz</Link>} />
+          <Route path="/aptitude/quiz" element={quizPage} />
+          <Route path="/setup" element={<p>Setup page</p>} />
           <Route path="/aptitude/report" element={<p>Report</p>} />
         </Route>
       </Routes>
     </MemoryRouter>
   );
 }
+
+const button = name => screen.getByRole('button', { name });
+
+it('switches between dropdowns and toggles the active one off', async () => {
+  render(app('/aptitude/quiz'));
+  await sidebar().findByText('No scores yet');
+  const bell = button('Notifications');
+  const copilot = button('AI Copilot');
+  fireEvent.click(bell);
+  screen.getByRole('heading', { name: 'Notifications' });
+  expect(bell.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(copilot);
+  expect(bell.getAttribute('aria-expanded')).toBe('false');
+  expect(copilot.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.queryByText('No notifications yet')).toBeNull();
+  screen.getByText('Not available yet');
+  fireEvent.click(copilot);
+  expect(copilot.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByText('Not available yet')).toBeNull();
+});
+
+it.each(['Notifications', 'AI Copilot'])('dismisses %s on outside click, Escape and X', async name => {
+  render(app('/aptitude/quiz'));
+  await sidebar().findByText('No scores yet');
+  const trigger = button(name);
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('heading', { name }));
+  screen.getByRole('region', { name });
+  fireEvent.click(screen.getByRole('main'));
+  expect(screen.queryByRole('region', { name })).toBeNull();
+  fireEvent.click(trigger);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('region', { name })).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+  fireEvent.click(trigger);
+  fireEvent.click(button('Close ' + name));
+  expect(screen.queryByRole('region', { name })).toBeNull();
+});
+
+it('closes on route change without an outside click', async () => {
+  let navigate;
+  function Quiz() {
+    navigate = useNavigate();
+    return null;
+  }
+  render(app('/aptitude/quiz', <Quiz />));
+  await sidebar().findByText('No scores yet');
+  fireEvent.click(button('Notifications'));
+  screen.getByText('No notifications yet');
+  act(() => navigate('/aptitude/report'));
+  await screen.findByText('Report');
+  expect(screen.queryByText('No notifications yet')).toBeNull();
+});
+
+it('navigates from a Copilot shortcut and closes the dropdown', async () => {
+  render(app('/aptitude/quiz'));
+  await sidebar().findByText('No scores yet');
+  fireEvent.click(button('AI Copilot'));
+  fireEvent.click(button('Edit Profile & JD'));
+  await screen.findByText('Setup page');
+  expect(screen.queryByText('Not available yet')).toBeNull();
+});
+
+it('uses the signed-in name and clears it when the next account has no name', async () => {
+  useAuth.mockReturnValue({ sessionId: 42, user: { full_name: ' Priya Rao ' } });
+  const view = render(app('/aptitude/quiz'));
+  screen.getByText('Priya Rao');
+  useAuth.mockReturnValue({ sessionId: 43, user: { full_name: '   ' } });
+  view.rerender(app('/aptitude/quiz'));
+  await sidebar().findByText('No scores yet');
+  screen.getByText('User');
+  expect(document.body.textContent).not.toMatch(/Priya Rao|Alex Morgan/);
+});
+
+it('opens empty notifications without an unread badge or sample alerts', async () => {
+  render(app('/aptitude/quiz'));
+  await sidebar().findByText('No scores yet');
+  const bell = screen.getByRole('button', { name: 'Notifications' });
+  expect(bell.querySelector('span')).toBeNull();
+  fireEvent.click(bell);
+  screen.getByText('No notifications yet');
+  expect(document.body.textContent).not.toMatch(/Resume ATS Scanned|88%|AI Suggestion Ready|Verbal reasoning/);
+  fireEvent.click(bell);
+  expect(screen.queryByText('No notifications yet')).toBeNull();
+});
+
+it('keeps Copilot shortcuts without claiming live services or personalized advice', async () => {
+  render(app('/aptitude/quiz'));
+  await sidebar().findByText('No scores yet');
+  fireEvent.click(screen.getByRole('button', { name: 'AI Copilot' }));
+  screen.getByText('Not available yet');
+  screen.getByRole('button', { name: 'Open Resume Analysis' });
+  screen.getByRole('button', { name: 'Edit Profile & JD' });
+  expect(document.body.textContent).not.toMatch(/AI Active|Assistant Online|Software Engineer|system design|Systems Operational/i);
+});
 
 it('shares one backend response with the dashboard and preserves decimals', async () => {
   api.getDashboard.mockResolvedValue(scores(63.27));

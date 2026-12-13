@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
+import { reportBackPath } from '../../constants/routes';
 import { useAuth } from '../../context/AuthContext';
 import { api } from '../../services/api';
 import { ArrowLeft, Download } from 'lucide-react';
@@ -80,6 +81,7 @@ function Results({ data }) {
 export default function InterviewReport() {
   const { sessionId } = useAuth();
   const { interviewId } = useParams();
+  const backPath = reportBackPath(useLocation());
   const [retry, setRetry] = useState(0);
   const [state, setState] = useState({});
   const key = `${sessionId}:${interviewId}:${retry}`;
@@ -126,7 +128,7 @@ export default function InterviewReport() {
   return (
     <main className="mx-auto max-w-4xl break-words px-3 py-6 text-sm leading-relaxed text-slate-900 dark:text-slate-100">
       <nav className="mb-4 flex items-center justify-between gap-2" aria-label="Report actions">
-        <Link to="/interview" className={`flex items-center gap-2 rounded border bg-white px-4 py-2 font-semibold dark:bg-slate-900 ${rule}`}>
+        <Link to={backPath} className={`flex items-center gap-2 rounded border bg-white px-4 py-2 font-semibold dark:bg-slate-900 ${rule}`}>
           <ArrowLeft size={16} aria-hidden="true" /> Back
         </Link>
         {data && <button type="button" disabled={saving} onClick={download}

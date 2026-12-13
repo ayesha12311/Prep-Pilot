@@ -130,7 +130,10 @@ function InterviewRoomPage() {
           sessionId={sessionId}
           camera={location.state?.camera === true}
           interviewId={Number(interviewId)}
-          onFinished={() => navigate(`/interview/report/${interviewId}`, { replace: true })}
+          onFinished={() => navigate(`/interview/report/${interviewId}`, {
+            replace: true,
+            state: { from: '/interview' },
+          })}
           onExit={() => handleNav('dashboard')}
         />
       ) : (

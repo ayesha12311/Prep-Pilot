@@ -143,7 +143,7 @@ export default function UnifiedDashboard({
           <h2 className={heading}>Interview results</h2>
           <div className="flex flex-wrap gap-2">
             {report?.interview_id > 0 && !pending && (
-              <Link className={secondary} to={`/interview/report/${report.interview_id}`}>View Report</Link>
+              <Link className={secondary} to={`/interview/report/${report.interview_id}`} state={{ from: '/dashboard' }}>View Report</Link>
             )}
             <button className={button} onClick={onOpenInterview}>Start Interview</button>
           </div>
