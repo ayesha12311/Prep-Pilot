@@ -78,3 +78,17 @@ def test_invalid_posture_or_gesture_metrics_are_not_invented(frame):
         "posture_stability": None,
         "gesture_frequency": None,
     }
+
+
+def test_whole_answer_eye_contact_average_beats_the_last_frame(frame):
+    frame["landmarks"][1]["x"] = 1  # last frame looks fully away
+    frame["metrics"]["eyeContactPct"] = 80
+    result = evaluate_visual(frame)
+    assert result["eye_contact_pct"] == 80.0
+    assert result["score"] == 8.0
+
+
+@pytest.mark.parametrize("value", [None, True, "80", -1, 101, float("nan")])
+def test_bad_eye_contact_average_falls_back_to_frame(frame, value):
+    frame["metrics"]["eyeContactPct"] = value
+    assert evaluate_visual(frame)["eye_contact_pct"] == 100.0

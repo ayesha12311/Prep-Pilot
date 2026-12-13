@@ -218,3 +218,52 @@ it('tracks and sends numerical landmarks only while answering with camera on, an
   const [, secondPayload] = api.submitInterviewAnswer.mock.calls[1];
   expect(secondPayload.landmarks).toBeUndefined();
 });
+
+function mockFaceTracking() {
+  const fakeFace = Array.from({ length: 478 }, () => ({ x: 0.5, y: 0.5, z: 0 }));
+  const state = {
+    landmarks: null, metrics: null, isReady: true, error: '',
+    startDetection: vi.fn().mockResolvedValue(true), stopDetection: vi.fn(),
+  };
+  useLandmarks.mockImplementation(() => ({ ...state }));
+  state.sample = (eyeContactPct) => {
+    state.landmarks = [...fakeFace];
+    state.metrics = { faceDetected: true, landmarkCount: 478, eyeContactPct };
+  };
+  return state;
+}
+
+it('sends eye contact averaged over the answer, not the last frame', async () => {
+  const tracking = mockFaceTracking();
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 20, question_text: 'Average?' }]);
+  vi.spyOn(api, 'submitInterviewAnswer').mockResolvedValue({ action: 'next', transcript: 'ok' });
+  render(<InterviewRoom sessionId={42} interviewId={20} camera />);
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+  const input = await screen.findByLabelText(/Or type your answer/i);
+  // Each keystroke re-renders the room, which delivers the next tracking sample.
+  tracking.sample(100);
+  fireEvent.change(input, { target: { value: 'o' } });
+  tracking.sample(20);
+  fireEvent.change(input, { target: { value: 'ok' } });
+  fireEvent.click(screen.getByRole('button', { name: /Submit answer/i }));
+  await waitFor(() => expect(api.submitInterviewAnswer).toHaveBeenCalled());
+  expect(api.submitInterviewAnswer.mock.calls[0][1].landmarks.metrics.eyeContactPct).toBe(60);
+});
+
+it('never tracks a camera that was not opted in at setup', async () => {
+  const tracking = mockFaceTracking();
+  tracking.sample(90);
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 21, question_text: 'Opted out?' }]);
+  vi.spyOn(api, 'submitInterviewAnswer').mockResolvedValue({ action: 'next', transcript: 'ok' });
+  render(<InterviewRoom sessionId={42} interviewId={21} camera={false} />);
+  await screen.findByText('Opted out?');
+  fireEvent.click(screen.getByRole('button', { name: /Allow camera/i }));
+  await screen.findByLabelText('Your camera');
+  act(() => utterance.onend());
+  fireEvent.change(await screen.findByLabelText(/Or type your answer/i), { target: { value: 'ok' } });
+  fireEvent.click(screen.getByRole('button', { name: /Submit answer/i }));
+  await waitFor(() => expect(api.submitInterviewAnswer).toHaveBeenCalled());
+  expect(tracking.startDetection).not.toHaveBeenCalled();
+  expect(api.submitInterviewAnswer.mock.calls[0][1].landmarks).toBeUndefined();
+});

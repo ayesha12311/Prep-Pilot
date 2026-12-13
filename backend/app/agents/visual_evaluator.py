@@ -1,4 +1,4 @@
-"""Local, single-frame face alignment estimate (with optional posture/gesture metrics) from useLandmarks."""
+"""Local face alignment estimate (with optional posture/gesture metrics) from useLandmarks."""
 
 import math
 from app.agents.contracts import VisualEvaluationSchema
@@ -43,18 +43,23 @@ def evaluate_visual(landmarks: dict) -> dict | None:
     offset = abs(nose - (left + right) / 2) / max(0.01, abs(right - left))
     alignment = max(0, int((1 - 1.4 * offset) * 100 + 0.5))
 
+    # Prefer the browser's whole-answer average; the landmarks are only one frame.
+    eye_contact = _optional_metric(metrics, "eyeContactPct", upper=100.0)
+    if eye_contact is None:
+        eye_contact = float(alignment)
+
     posture_stability = _optional_metric(metrics, "postureStability", upper=100.0)
     gesture_frequency = _optional_metric(metrics, "gestureFrequency")
 
     if posture_stability is not None:
-        combined = alignment * 0.7 + posture_stability * 0.3
+        combined = eye_contact * 0.7 + posture_stability * 0.3
         score = round(min(10.0, max(0.0, combined / 10.0)), 1)
     else:
-        score = round(alignment / 10, 1)
+        score = round(eye_contact / 10, 1)
 
     return VisualEvaluationSchema(
         score=score,
-        eye_contact_pct=alignment,
+        eye_contact_pct=eye_contact,
         posture_stability=posture_stability,
         gesture_frequency=gesture_frequency,
     ).model_dump()

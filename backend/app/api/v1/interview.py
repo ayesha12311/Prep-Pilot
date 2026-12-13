@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, Depends, UploadFile, File, Form, status
+from fastapi import APIRouter, Depends, UploadFile, File, Form, status
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
@@ -552,7 +552,7 @@ async def transcribe_audio(
             temp_file.write(content)
             temp_path = temp_file.name
 
-        result = transcribe_audio_file(temp_path)
+        result = await run_in_threadpool(transcribe_audio_file, temp_path)
         return TranscribeResponse(**result)
 
     except STTError as exc:
@@ -755,4 +755,3 @@ def get_open_slots(db: Session = Depends(get_db)):
         }
         for s in slots
     ]
-

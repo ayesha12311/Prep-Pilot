@@ -212,10 +212,13 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
     !endPending &&
     state.finishStatus === 'idle';
 
+  // The backend discards visual data unless the candidate opted in at setup,
+  // so without that opt-in the camera is a local preview only.
   const handleCameraStream = useCallback(() => {
+    if (!camera) return;
     cameraActiveRef.current = true;
     setCameraActive(true);
-  }, []);
+  }, [camera]);
 
   const handleCameraDisabled = useCallback(() => {
     cameraActiveRef.current = false;
@@ -252,6 +255,10 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
       landmarkMetrics?.faceDetected
     ) {
       const prev = latestVisualSampleRef.current?.postureStats;
+      // Average over every sampled frame, so one glance at submit time cannot set the score.
+      const prevEye = latestVisualSampleRef.current?.eyeStats;
+      const eyeSum = (prevEye?.sum || 0) + landmarkMetrics.eyeContactPct;
+      const eyeCount = (prevEye?.count || 0) + 1;
       const hasPosture = typeof landmarkMetrics.postureStability === 'number';
       const postureSum = (prev?.sum || 0) + (hasPosture ? landmarkMetrics.postureStability : 0);
       const postureCount = (prev?.count || 0) + (hasPosture ? 1 : 0);
@@ -259,12 +266,13 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
 
       latestVisualSampleRef.current = {
         postureStats: { sum: postureSum, count: postureCount },
+        eyeStats: { sum: eyeSum, count: eyeCount },
         payload: {
           landmarks: landmarks.map((pt) => ({ x: pt.x, y: pt.y, z: pt.z })),
           metrics: {
             faceDetected: true,
             landmarkCount: landmarkMetrics.landmarkCount,
-            eyeContactPct: landmarkMetrics.eyeContactPct,
+            eyeContactPct: Math.round(eyeSum / eyeCount),
             headStability: landmarkMetrics.headStability,
             ...(avgPosture !== undefined ? { postureStability: avgPosture } : {}),
             ...(typeof landmarkMetrics.gestureFrequency === 'number'
@@ -862,6 +870,11 @@ export default function InterviewRoom({ sessionId, interviewId, camera, onFinish
               onCameraStream={handleCameraStream}
               onCameraDisabled={handleCameraDisabled}
             />
+            {!camera && (
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
+                Camera was not opted in at setup, so it is preview only and is not scored.
+              </p>
+            )}
             {cameraActive && (
               <p className="text-[11px] text-slate-500 dark:text-slate-400 px-1">
                 {isAnswering
