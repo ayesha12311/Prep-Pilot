@@ -21,15 +21,30 @@ const QUESTIONS = [
 
 let utterance;
 let now;
+let serverStartedAt;
 
 beforeEach(() => {
   now = 1_000_000;
+  serverStartedAt = now;
   vi.spyOn(Date, 'now').mockImplementation(() => now);
   vi.stubGlobal('SpeechSynthesisUtterance', class {
     constructor(text) { this.text = text; }
   });
   vi.stubGlobal('speechSynthesis', { speak: vi.fn((value) => { utterance = value; }), cancel: vi.fn() });
   vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue(QUESTIONS);
+  vi.spyOn(api, 'getAIInterviewTiming').mockImplementation(async (interviewId) => {
+    const elapsedSeconds = Math.max(0, (now - serverStartedAt) / 1000);
+    const remainingSeconds = Math.max(0, 1800 - elapsedSeconds);
+    return {
+      interview_id: interviewId,
+      status: 'in_progress',
+      started_at: new Date(serverStartedAt).toISOString(),
+      time_budget_seconds: 1800,
+      elapsed_seconds: elapsedSeconds,
+      remaining_time_seconds: remainingSeconds,
+      is_expired: remainingSeconds <= 0,
+    };
+  });
   vi.spyOn(api, 'submitInterviewAnswer').mockImplementation(async (_id, { answerText }) => ({ action: 'next', transcript: answerText }));
   vi.spyOn(api, 'finishAIInterview').mockResolvedValue({ overall_score: 7, message: 'Done.' });
 });
@@ -67,18 +82,31 @@ it('counts down from 30:00 and keeps the time when moving between questions', as
   await waitFor(() => expect(clock()).toBe('28:50'));
 });
 
-it('stops the clock while paused and continues from the same time', async () => {
+it('keeps the real interview timer running on server wall-clock time while paused, and freezes practice timer', async () => {
   await open();
+  now += 10_000;
+  await waitFor(() => expect(clock()).toBe('29:50'));
+  fireEvent.click(button('Pause'));
+  now += 600_000;
+  await waitFor(() => expect(clock()).toBe('19:50'));
+  expect(answerBox().disabled).toBe(true);
+  fireEvent.click(button('Resume'));
+  now += 10_000;
+  await waitFor(() => expect(clock()).toBe('19:40'));
+
+  cleanup();
+  sessionStorage.clear();
+
+  render(<InterviewRoom sessionId={42} interviewId="practice" practice />);
+  await screen.findByText('Tell me about yourself and your background.');
+  speakDone();
+  await screen.findByLabelText(/Or type your answer/i);
   now += 10_000;
   await waitFor(() => expect(clock()).toBe('29:50'));
   fireEvent.click(button('Pause'));
   now += 600_000;
   await new Promise((resolve) => setTimeout(resolve, 400));
   expect(clock()).toBe('29:50');
-  expect(answerBox().disabled).toBe(true);
-  fireEvent.click(button('Resume'));
-  now += 10_000;
-  await waitFor(() => expect(clock()).toBe('29:40'));
 });
 
 it('keeps drafts and submitted answers when moving back and forth', async () => {
@@ -114,9 +142,10 @@ it('returns to a skipped question before finishing', async () => {
   expect(api.finishAIInterview).not.toHaveBeenCalled();
 });
 
-it('asks before ending, then shows the summary and records history', async () => {
+it('asks before ending, then shows the summary without placeholder score cards and records history', async () => {
   const onDashboard = vi.fn();
-  await open({ onFinished: onDashboard });
+  const onViewReport = vi.fn();
+  await open({ onFinished: onDashboard, onViewReport });
   fireEvent.change(answerBox(), { target: { value: 'my answer' } });
   fireEvent.click(button(/Submit answer/i));
   await screen.findByText('Second question?', {}, { timeout: 3000 });
@@ -134,8 +163,13 @@ it('asks before ending, then shows the summary and records history', async () =>
   expect(screen.getByText('01:30')).toBeTruthy();
   expect(screen.getByText('1 of 3')).toBeTruthy();
   expect(screen.getByText('Ended early')).toBeTruthy();
-  expect(screen.getAllByText('Placeholder: not evaluated yet')).toHaveLength(3);
+  expect(screen.queryByText('Placeholder: not evaluated yet')).toBeNull();
+  expect(screen.queryByText('Communication')).toBeNull();
+  expect(screen.queryByText('Technical knowledge')).toBeNull();
+  expect(screen.queryByText('Confidence')).toBeNull();
   expect(readHistory(42)).toMatchObject([{ id: '5', durationSeconds: 90, attempted: 1, total: 3, score: 7 }]);
+  fireEvent.click(button(/View Full Report/));
+  expect(onViewReport).toHaveBeenCalledTimes(1);
   fireEvent.click(button(/Return to Dashboard/));
   expect(onDashboard).toHaveBeenCalled();
 });
@@ -151,16 +185,50 @@ it('sends the typed answer and ends by itself at 00:00', async () => {
   expect(screen.getByText('30:00')).toBeTruthy();
 });
 
-it('restores answers, drafts and time left after a reload', async () => {
+it('restores answers and drafts while synchronizing remaining time with backend on reload', async () => {
   const first = await open();
   fireEvent.change(answerBox(), { target: { value: 'kept draft' } });
   now += 120_000;
   await waitFor(() => expect(clock()).toBe('28:00'));
   first.unmount();
-  now += 3_600_000; // away for an hour: leaving does not use up interview time
+  now += 300_000; // 5 minutes elapse while away: server wall-clock continues running
   await open();
   expect(answerBox().value).toBe('kept draft');
-  expect(clock()).toBe('28:00');
+  expect(clock()).toBe('23:00');
+});
+
+it('finishes gracefully once without submitting answers when reopening an expired interview', async () => {
+  serverStartedAt = now - 31 * 60 * 1000;
+  const onViewReport = vi.fn();
+  render(<InterviewRoom sessionId={42} interviewId={5} camera={false} onViewReport={onViewReport} />);
+  await screen.findByRole('heading', { name: 'Interview complete' }, { timeout: 3000 });
+  expect(api.finishAIInterview).toHaveBeenCalledTimes(1);
+  expect(api.submitInterviewAnswer).not.toHaveBeenCalled();
+  expect(screen.getByText('Time expired')).toBeTruthy();
+  expect(screen.getByText('30:00')).toBeTruthy();
+  fireEvent.click(button(/View Full Report/));
+  expect(onViewReport).toHaveBeenCalledTimes(1);
+});
+
+it('handles 409 INTERVIEW_FINISHED during answer submit and load gracefully', async () => {
+  const finishedErr = Object.assign(new Error('This interview has already finished.'), {
+    status: 409,
+    code: 'INTERVIEW_FINISHED',
+  });
+  api.submitInterviewAnswer.mockRejectedValueOnce(finishedErr);
+  await open();
+  fireEvent.change(answerBox(), { target: { value: 'late answer' } });
+  fireEvent.click(button(/Submit answer/i));
+  await screen.findByRole('heading', { name: 'Interview complete' }, { timeout: 3000 });
+  expect(api.finishAIInterview).toHaveBeenCalledTimes(1);
+
+  cleanup();
+  api.getAIInterviewQuestions.mockRejectedValueOnce(finishedErr);
+  const onViewReport = vi.fn();
+  render(<InterviewRoom sessionId={42} interviewId={5} camera={false} onViewReport={onViewReport} />);
+  await screen.findByText('This interview has already finished.');
+  fireEvent.click(button(/View Full Report/));
+  expect(onViewReport).toHaveBeenCalledTimes(1);
 });
 
 it('practises with sample questions without calling the server', async () => {

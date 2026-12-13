@@ -41,6 +41,14 @@ beforeEach(() => {
     speak: vi.fn(value => { utterance = value; }),
     cancel: vi.fn(),
   });
+  vi.spyOn(api, 'getAIInterviewTiming').mockResolvedValue({
+    interview_id: 7,
+    status: 'in_progress',
+    time_budget_seconds: 1800,
+    elapsed_seconds: 0,
+    remaining_time_seconds: 1800,
+    is_expired: false,
+  });
 });
 
 afterEach(() => {

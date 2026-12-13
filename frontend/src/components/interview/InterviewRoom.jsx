@@ -40,6 +40,41 @@ const writePref = (key, value) => {
 };
 const joinWords = (first, second) => [first.trimEnd(), second].filter(Boolean).join(' ');
 
+function parseUtcTimestampMs(value) {
+  if (typeof value !== 'string' || !value.trim()) return NaN;
+  const trimmed = value.trim();
+  const hasZone = /([Zz]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  return Date.parse(hasZone ? trimmed : `${trimmed}Z`);
+}
+
+function computeServerTiming(timing) {
+  if (!timing || typeof timing !== 'object') return null;
+  const budgetSeconds = Number.isFinite(timing.time_budget_seconds) && timing.time_budget_seconds > 0
+    ? Number(timing.time_budget_seconds)
+    : INTERVIEW_DURATION_SECONDS;
+  const isFinished = timing.status === 'finished';
+  const remainingSec = typeof timing.remaining_time_seconds === 'number' && Number.isFinite(timing.remaining_time_seconds)
+    ? Math.max(0, timing.remaining_time_seconds)
+    : null;
+  const isExpired = isFinished || timing.is_expired === true || (remainingSec !== null && remainingSec <= 0);
+  let deadlineMs = null;
+  if (isExpired) {
+    deadlineMs = Date.now();
+  } else if (remainingSec !== null) {
+    deadlineMs = Date.now() + remainingSec * 1000;
+  } else {
+    const startedMs = parseUtcTimestampMs(timing.started_at);
+    if (Number.isFinite(startedMs)) {
+      deadlineMs = startedMs + budgetSeconds * 1000;
+    }
+  }
+  const elapsedSec = typeof timing.elapsed_seconds === 'number' && Number.isFinite(timing.elapsed_seconds)
+    ? Math.min(budgetSeconds, Math.max(0, Math.round(timing.elapsed_seconds)))
+    : null;
+  const derivedExpired = isExpired || (Number.isFinite(deadlineMs) && deadlineMs <= Date.now());
+  return { budgetSeconds, deadlineMs, elapsedSeconds: elapsedSec, isExpired: derivedExpired, isFinished };
+}
+
 // ---------------------------------------------------------------------------
 // sessionStorage progress (this browser tab only; the backend cannot report progress)
 // ---------------------------------------------------------------------------
@@ -106,6 +141,7 @@ function describeApiError(err, fallback) {
 const initialState = {
   status: 'loading',        // loading | error | ready
   loadError: '',
+  loadErrorCode: '',
   questions: [],
   phase: 'speaking',        // speaking | listening | processing | follow_up_or_next | finished
   index: 0,                 // current main question
@@ -129,7 +165,7 @@ function reducer(state, action) {
     case 'LOAD_START':
       return { ...initialState };
     case 'LOAD_FAILED':
-      return { ...state, status: 'error', loadError: action.message };
+      return { ...state, status: 'error', loadError: action.message, loadErrorCode: action.code || '' };
     case 'LOADED':
       return { ...state, status: 'ready', questions: action.questions, ...(action.restore || {}), restored: Boolean(action.restore) };
     case 'ASK': {
@@ -209,9 +245,10 @@ const errorBannerClass =
 const panelClass =
   'relative flex min-h-[20rem] flex-col overflow-hidden rounded-3xl border border-violet-100 shadow-xl shadow-violet-500/10 dark:border-slate-800';
 
-export default function InterviewRoom({ sessionId, interviewId, camera, practice = false, onFinished, onViewReport, onExit, onRetake, onPractice }) {
+export default function InterviewRoom({ sessionId, interviewId, camera, initialTiming = null, practice = false, onFinished, onViewReport, onExit, onRetake, onPractice }) {
   const service = practice ? practiceService : api;
   const { isDark, toggleTheme } = useTheme();
+  const [serverTiming, setServerTiming] = useState(() => (!practice ? computeServerTiming(initialTiming) : null));
   const [blockedPrompt, setBlockedPrompt] = useState(null);
   const { speak, cancel, isSupported } = useSpeechSynthesis();
   const {
@@ -246,6 +283,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
   const submittingRef = useRef(false);   // one answer request at a time
   const finishingRef = useRef(false);    // one finish request at a time
   const endRequestedRef = useRef(false); // no more answers once the interview is ending
+  const timeUpHandledRef = useRef(false); // one expiration sequence per interview
   const startingRecordingRef = useRef(false); // a start() call (e.g. permission prompt) is pending
   const stoppingRecordingRef = useRef(false); // a stop() call is pending
   const pauseTimerRef = useRef(null);
@@ -593,6 +631,11 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
     } catch (err) {
       submittingRef.current = false;
       if (!mountedRef.current) return;
+      if (err?.code === 'INTERVIEW_FINISHED') {
+        setTimedOut(true);
+        finishInterview();
+        return;
+      }
       if (endRequestedRef.current) {
         finishInterview();
         return;
@@ -637,13 +680,28 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
     }, DECISION_PAUSE_MS);
   };
 
-  // Load questions, then restore this tab's progress or start from the first question.
+  // Load questions, synchronize server timing, then restore this tab's progress or start.
   useEffect(() => {
     let active = true;
+    timeUpHandledRef.current = false;
+    endRequestedRef.current = false;
+    finishingRef.current = false;
     dispatch({ type: 'LOAD_START' });
-    service.getAIInterviewQuestions(sessionId, interviewId)
-      .then((data) => {
+    const timingPromise = !practice && typeof service.getAIInterviewTiming === 'function'
+      ? service.getAIInterviewTiming(interviewId).catch(() => null)
+      : Promise.resolve(null);
+
+    Promise.all([
+      service.getAIInterviewQuestions(sessionId, interviewId),
+      timingPromise,
+    ])
+      .then(([data, timingData]) => {
         if (!active || !mountedRef.current) return;
+        const resolvedTiming = !practice
+          ? computeServerTiming(timingData) || computeServerTiming(initialTiming)
+          : null;
+        setServerTiming(resolvedTiming);
+
         const questions = Array.isArray(data)
           ? [...data].sort((a, b) => (a.order_index ?? 0) - (b.order_index ?? 0))
           : [];
@@ -653,19 +711,38 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
         }
 
         const saved = readProgress(interviewId);
-        if (isValidProgress(saved, interviewId, questions)) {
+        const validSaved = isValidProgress(saved, interviewId, questions);
+        const restore = validSaved ? {
+          index: saved.index,
+          followUpDepth: saved.followUpDepth,
+          prompt: saved.prompt,
+          promptKind: saved.promptKind,
+          probeType: saved.probeType ?? null,
+          transcript: saved.transcript,
+          answers: saved.answers,
+          done: saved.done,
+          followUps: saved.followUps
+        } : null;
+
+        if (resolvedTiming?.isExpired || resolvedTiming?.isFinished) {
+          timeUpHandledRef.current = true;
+          durationRef.current = resolvedTiming.budgetSeconds;
+          setTimedOut(!resolvedTiming.isFinished);
+          if (restore) {
+            nextIdRef.current = saved.transcript.reduce((max, e) => Math.max(max, Number(e.id) || 0), 0) + 1;
+            setDrafts(saved.drafts);
+            dispatch({ type: 'LOADED', questions, restore });
+          } else {
+            clearProgress(interviewId);
+            nextIdRef.current = 1;
+            dispatch({ type: 'LOADED', questions });
+          }
+          finishInterview();
+          return;
+        }
+
+        if (restore) {
           nextIdRef.current = saved.transcript.reduce((max, e) => Math.max(max, Number(e.id) || 0), 0) + 1;
-          const restore = {
-            index: saved.index,
-            followUpDepth: saved.followUpDepth,
-            prompt: saved.prompt,
-            promptKind: saved.promptKind,
-            probeType: saved.probeType ?? null,
-            transcript: saved.transcript,
-            answers: saved.answers,
-            done: saved.done,
-            followUps: saved.followUps
-          };
           setDrafts(saved.drafts);
           if (saved.done[questions[saved.index].id]) {
             dispatch({ type: 'LOADED', questions, restore: { ...restore, phase: 'reviewing' } });
@@ -684,6 +761,11 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
       })
       .catch((err) => {
         if (!active || !mountedRef.current) return;
+        if (err?.code === 'INTERVIEW_FINISHED' || err?.status === 409) {
+          clearProgress(interviewId);
+          dispatch({ type: 'LOAD_FAILED', code: 'INTERVIEW_FINISHED', message: 'This interview has already finished.' });
+          return;
+        }
         dispatch({ type: 'LOAD_FAILED', message: describeApiError(err, 'Could not load the interview questions.') });
       });
     return () => { active = false; };
@@ -816,10 +898,15 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
     if (onFinished) onFinished(state.finishResult);
   };
 
-  // At 00:00 the answer in progress is sent first, then the interview ends.
+  // At 00:00 the answer in progress is sent first (unless paused), then the interview ends.
   const handleTimeUp = async () => {
-    if (endRequestedRef.current) return;
+    if (endRequestedRef.current || finishingRef.current || timeUpHandledRef.current) return;
+    timeUpHandledRef.current = true;
     setTimedOut(true);
+    if (pausedRef.current) {
+      handleConfirmEnd();
+      return;
+    }
     const current = stateRef.current;
     const text = joinWords(draftsRef.current[current.questions[current.index]?.id] || '', takeInterim()).trim();
     if (current.phase === 'listening' && (recordingRef.current || hasRecording)) await handleStopAndSubmit();
@@ -827,12 +914,20 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
     if (mountedRef.current && !endRequestedRef.current) handleConfirmEnd();
   };
 
+  const budgetSeconds = !practice ? (serverTiming?.budgetSeconds ?? INTERVIEW_DURATION_SECONDS) : INTERVIEW_DURATION_SECONDS;
   const secondsLeft = useCountdown({
     storageKey: timerKey(interviewId),
-    running: state.status === 'ready' && state.phase !== 'finished' && !paused && !endPending,
+    running: state.status === 'ready' && state.phase !== 'finished' && !endPending && (!practice || !paused),
+    allowPause: practice,
+    serverDeadlineMs: !practice ? serverTiming?.deadlineMs ?? null : null,
+    durationSeconds: budgetSeconds,
     onExpire: handleTimeUp
   });
-  durationRef.current = INTERVIEW_DURATION_SECONDS - secondsLeft;
+  durationRef.current = !practice && serverTiming?.isFinished && serverTiming.elapsedSeconds !== null
+    ? serverTiming.elapsedSeconds
+    : !practice && serverTiming?.isExpired
+      ? budgetSeconds
+      : Math.max(0, Math.min(budgetSeconds, budgetSeconds - secondsLeft));
 
   const pauseInterview = () => {
     flowRef.current += 1;
@@ -911,12 +1006,20 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
             </div>
             <div className="flex flex-wrap justify-end gap-3">
               <button type="button" onClick={handleExit} className={secondaryButtonClass}>Back to dashboard</button>
-              {onPractice && (
-                <button type="button" onClick={onPractice} className={secondaryButtonClass}>Practise with sample questions</button>
+              {state.loadErrorCode === 'INTERVIEW_FINISHED' && !practice && onViewReport ? (
+                <button type="button" onClick={onViewReport} className={primaryButtonClass}>
+                  View Full Report
+                </button>
+              ) : (
+                <>
+                  {onPractice && (
+                    <button type="button" onClick={onPractice} className={secondaryButtonClass}>Practise with sample questions</button>
+                  )}
+                  <button type="button" onClick={() => setReloadKey((k) => k + 1)} className={primaryButtonClass}>
+                    <RefreshCw className="h-4 w-4" /> Retry
+                  </button>
+                </>
               )}
-              <button type="button" onClick={() => setReloadKey((k) => k + 1)} className={primaryButtonClass}>
-                <RefreshCw className="h-4 w-4" /> Retry
-              </button>
             </div>
           </div>
         )}
@@ -1012,7 +1115,7 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
         <div className="mx-auto flex w-[95%] max-w-[1840px] flex-wrap items-center justify-between gap-3 py-2">
           <div className="flex items-center gap-3">
             {onExit && (
-              <button type="button" onClick={handleLeave} aria-label="Leave the interview for now" title="Leave for now. Your progress and time left are kept." className="rounded-xl border border-violet-100 p-2 transition hover:bg-violet-50 dark:border-slate-700 dark:hover:bg-slate-800">
+              <button type="button" onClick={handleLeave} aria-label="Leave the interview for now" title={practice ? 'Leave for now. Your progress and time left are kept.' : 'Leave for now. Your progress is kept while the 30-minute interview timer continues running.'} className="rounded-xl border border-violet-100 p-2 transition hover:bg-violet-50 dark:border-slate-700 dark:hover:bg-slate-800">
                 <ArrowLeft className="h-4 w-4" />
               </button>
             )}
@@ -1155,7 +1258,11 @@ export default function InterviewRoom({ sessionId, interviewId, camera, practice
             <div className="absolute inset-0 z-10 grid place-items-center rounded-3xl bg-slate-900/70 backdrop-blur-sm">
               <div className="text-center text-white">
                 <p className="text-2xl font-extrabold">Interview paused</p>
-                <p className="mt-1 text-sm text-slate-300">The timer is stopped at {formatClock(secondsLeft)}.</p>
+                <p className="mt-1 text-sm text-slate-300">
+                  {practice
+                    ? `The timer is stopped at ${formatClock(secondsLeft)}.`
+                    : `Audio and inputs are paused; the server timer keeps running (${formatClock(secondsLeft)} left).`}
+                </p>
                 <button type="button" onClick={resumeInterview} className={`${primaryButtonClass} mx-auto mt-4`}>
                   <Play className="h-4 w-4" /> Resume interview
                 </button>

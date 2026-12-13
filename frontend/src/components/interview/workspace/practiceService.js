@@ -13,6 +13,9 @@ export const practiceService = {
   async getAIInterviewQuestions() {
     return SAMPLE_QUESTIONS;
   },
+  async getAIInterviewTiming() {
+    return null;
+  },
   async transcribeInterviewAudio() {
     throw new Error('Recorded answers need the server. Type your answer or use voice typing.');
   },

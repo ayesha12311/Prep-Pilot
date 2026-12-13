@@ -108,7 +108,18 @@ function InterviewSetupPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
       <InterviewSetup key={sessionId}
         sessionId={sessionId}
-        onStarted={({ interview_id }, camera) => navigate(`/interview/room/${interview_id}`, { state: { camera } })}
+        onStarted={(started, camera) => navigate(`/interview/room/${started.interview_id}`, {
+          state: {
+            camera,
+            timing: started?.remaining_time_seconds != null || started?.started_at
+              ? {
+                  started_at: started.started_at ?? null,
+                  time_budget_seconds: started.time_budget_seconds ?? null,
+                  remaining_time_seconds: started.remaining_time_seconds ?? null,
+                }
+              : null,
+          },
+        })}
         onGoToSetup={() => handleNav('setup')}
         onCancel={() => handleNav('dashboard')}
       />
@@ -133,6 +144,7 @@ function InterviewRoomPage({ practice = false }) {
           sessionId={sessionId}
           camera={!practice && location.state?.camera === true}
           interviewId={practice ? 'practice' : Number(interviewId)}
+          initialTiming={!practice ? location.state?.timing ?? null : null}
           practice={practice}
           onFinished={() => handleNav('dashboard')}
           onViewReport={!practice ? () => navigate(`/interview/report/${interviewId}`, {

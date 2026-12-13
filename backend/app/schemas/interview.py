@@ -35,7 +35,20 @@ class InterviewStartResponse(BaseModel):
     camera_opt_in: bool
     status: InterviewStatusEnum
     questions_count: int
+    started_at: Optional[datetime] = None
+    time_budget_seconds: Optional[int] = None
+    remaining_time_seconds: Optional[float] = None
     message: str = "Interview session initialized successfully."
+
+
+class InterviewTimingResponse(BaseModel):
+    interview_id: int
+    status: InterviewStatusEnum
+    started_at: Optional[datetime] = None
+    time_budget_seconds: int
+    elapsed_seconds: float
+    remaining_time_seconds: float
+    is_expired: bool
 
 
 class QuestionResponse(BaseModel):

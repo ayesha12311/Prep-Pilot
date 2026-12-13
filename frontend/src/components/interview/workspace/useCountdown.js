@@ -18,30 +18,60 @@ function write(key, value) {
   }
 }
 
-const savedMs = (saved) => {
+const savedMs = (saved, durationSeconds = INTERVIEW_DURATION_SECONDS, allowPause = true) => {
   if (Number.isFinite(saved?.deadline)) return Math.max(0, saved.deadline - Date.now());
-  if (Number.isFinite(saved?.remainingMs)) return saved.remainingMs;
-  return INTERVIEW_DURATION_SECONDS * 1000;
+  if (allowPause && Number.isFinite(saved?.remainingMs)) return saved.remainingMs;
+  return durationSeconds * 1000;
+};
+
+const initialRemainingSeconds = ({ storageKey, serverDeadlineMs, durationSeconds, allowPause }) => {
+  if (Number.isFinite(serverDeadlineMs)) {
+    return Math.ceil(Math.max(0, serverDeadlineMs - Date.now()) / 1000);
+  }
+  return Math.ceil(savedMs(read(storageKey), durationSeconds, allowPause) / 1000);
 };
 
 // Countdown measured against the wall clock, so throttled background tabs stay accurate.
-// While `running`, the end time is stored; otherwise the time left is stored.
-export function useCountdown({ storageKey, running, onExpire }) {
-  const [secondsLeft, setSecondsLeft] = useState(() => Math.ceil(savedMs(read(storageKey)) / 1000));
+// For server-backed AI interviews (allowPause = false or serverDeadlineMs set), the
+// wall-clock deadline is never frozen or extended by pause, reload, or leaving the tab.
+export function useCountdown({
+  storageKey,
+  running,
+  allowPause = true,
+  serverDeadlineMs = null,
+  durationSeconds = INTERVIEW_DURATION_SECONDS,
+  onExpire,
+}) {
+  const [secondsLeft, setSecondsLeft] = useState(() =>
+    initialRemainingSeconds({ storageKey, serverDeadlineMs, durationSeconds, allowPause })
+  );
   const expireRef = useRef(onExpire);
   expireRef.current = onExpire;
+  const expiredRef = useRef(false);
+
+  useEffect(() => {
+    expiredRef.current = false;
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (Number.isFinite(serverDeadlineMs)) {
+      setSecondsLeft(Math.ceil(Math.max(0, serverDeadlineMs - Date.now()) / 1000));
+      write(storageKey, { deadline: serverDeadlineMs });
+    }
+  }, [serverDeadlineMs, storageKey]);
 
   useEffect(() => {
     if (!running) return undefined;
-    const deadline = Date.now() + savedMs(read(storageKey));
+    const deadline = Number.isFinite(serverDeadlineMs)
+      ? serverDeadlineMs
+      : Date.now() + savedMs(read(storageKey), durationSeconds, allowPause);
     write(storageKey, { deadline });
-    let expired = false;
     let interval = null;
     const tick = () => {
       const left = Math.max(0, deadline - Date.now());
       setSecondsLeft(Math.ceil(left / 1000));
-      if (left === 0 && !expired) {
-        expired = true;
+      if (left === 0 && !expiredRef.current) {
+        expiredRef.current = true;
         clearInterval(interval);
         expireRef.current?.();
       }
@@ -52,9 +82,13 @@ export function useCountdown({ storageKey, running, onExpire }) {
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', tick);
-      write(storageKey, { remainingMs: Math.max(0, deadline - Date.now()) });
+      if (allowPause && !Number.isFinite(serverDeadlineMs)) {
+        write(storageKey, { remainingMs: Math.max(0, deadline - Date.now()) });
+      } else {
+        write(storageKey, { deadline });
+      }
     };
-  }, [running, storageKey]);
+  }, [running, storageKey, allowPause, serverDeadlineMs, durationSeconds]);
 
   return secondsLeft;
 }

@@ -2,12 +2,10 @@ import React from 'react';
 import { CheckCircle2, FileText, LayoutDashboard, RotateCcw } from 'lucide-react';
 import { formatClock } from './useCountdown';
 
-const SCORE_AREAS = ['Communication', 'Technical knowledge', 'Confidence'];
 const cardClass =
   'rounded-3xl border border-violet-100 bg-white p-6 sm:p-8 shadow-xl shadow-violet-500/10 dark:border-slate-800 dark:bg-slate-900';
 
 export default function CompletionSummary({ result, durationSeconds, total, attempted, submitted, timedOut, practice, onViewReport, onRetake, onDashboard }) {
-  const score = typeof result?.overall_score === 'number' ? result.overall_score.toFixed(1) : null;
   const stats = [
     ['Interview duration', formatClock(durationSeconds)],
     ['Questions attempted', `${attempted} of ${total}`],
@@ -29,27 +27,6 @@ export default function CompletionSummary({ result, durationSeconds, total, atte
             </div>
           ))}
         </dl>
-      </div>
-
-      <div className={cardClass}>
-        <h2 className="text-lg font-bold">Scores</h2>
-        {!practice && (
-          <p className="mt-2 text-sm">
-            Report score: <strong>{score ? `${score} / 10` : 'Not available'}</strong>
-            <span className="block text-xs text-slate-500 dark:text-slate-400">
-              Produced by the current report generator. Treat it as provisional, not as a verified AI assessment.
-            </span>
-          </p>
-        )}
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
-          {SCORE_AREAS.map((area) => (
-            <div key={area} className="rounded-2xl border border-dashed border-violet-300 p-4 dark:border-slate-700">
-              <p className="text-sm font-semibold">{area}</p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-400">—</p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">Placeholder: not evaluated yet</p>
-            </div>
-          ))}
-        </div>
       </div>
 
       <div className="flex flex-wrap justify-center gap-3">

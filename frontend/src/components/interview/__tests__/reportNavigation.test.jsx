@@ -16,6 +16,14 @@ vi.mock('../InterviewSetup', () => ({
 
 beforeEach(() => {
   vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 1, question_text: 'Why this role?' }]);
+  vi.spyOn(api, 'getAIInterviewTiming').mockResolvedValue({
+    interview_id: 93,
+    status: 'in_progress',
+    time_budget_seconds: 1800,
+    elapsed_seconds: 0,
+    remaining_time_seconds: 1800,
+    is_expired: false,
+  });
   vi.spyOn(api, 'finishAIInterview').mockResolvedValue({ status: 'finished', interview_id: 93 });
   vi.spyOn(api, 'getDashboard').mockResolvedValue({});
   vi.spyOn(api, 'getInterviewReport').mockResolvedValue({
