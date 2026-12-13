@@ -111,6 +111,14 @@ export const api = {
       'Could not start the interview'
     );
   },
+  async getAIInterviewTiming(interviewId) {
+    requireInterview(interviewId);
+    return interviewRequest(
+      `/interview/ai/${interviewId}/timing`,
+      { method: 'GET' },
+      'Could not load interview timing'
+    );
+  },
 
   async transcribeInterviewAudio(sessionId, interviewId, audioBlob) {
     requireSession(sessionId);

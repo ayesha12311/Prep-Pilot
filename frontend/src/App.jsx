@@ -5,6 +5,7 @@ import { ThemeProvider } from './context/ThemeContext';
 import ProtectedRoute from './components/ProtectedRoute';
 import GuestRoute from './components/GuestRoute';
 import AppLayout from './components/layout/AppLayout';
+import { VIEW_PATHS } from './constants/routes';
 import LandingPage from './pages/LandingPage';
 import Login from './pages/Login';
 import Signup from './pages/Signup';
@@ -107,7 +108,18 @@ function InterviewSetupPage() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
       <InterviewSetup key={sessionId}
         sessionId={sessionId}
-        onStarted={({ interview_id }, camera) => navigate(`/interview/room/${interview_id}`, { state: { camera } })}
+        onStarted={(started, camera) => navigate(`/interview/room/${started.interview_id}`, {
+          state: {
+            camera,
+            timing: started?.remaining_time_seconds != null || started?.started_at
+              ? {
+                  started_at: started.started_at ?? null,
+                  time_budget_seconds: started.time_budget_seconds ?? null,
+                  remaining_time_seconds: started.remaining_time_seconds ?? null,
+                }
+              : null,
+          },
+        })}
         onGoToSetup={() => handleNav('setup')}
         onCancel={() => handleNav('dashboard')}
       />
@@ -115,26 +127,33 @@ function InterviewSetupPage() {
   );
 }
 
-function InterviewRoomPage() {
+// The interview room is full screen, outside AppLayout.
+function InterviewRoomPage({ practice = false }) {
   const navigate = useNavigate();
-  const { handleNav } = useOutletContext();
-  const { interviewId } = useParams();
+  const handleNav = (view) => navigate(VIEW_PATHS[view]);
+  const { interviewId: routeId } = useParams();
+  const interviewId = practice ? 'practice' : routeId;
   const { sessionId } = useAuth();
   const location = useLocation();
-  const validId = /^[1-9]\d*$/.test(interviewId || '');
+  const validId = practice || /^[1-9]\d*$/.test(interviewId || '');
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-6">
+    <div>
       {validId ? (
         <InterviewRoom
-          key={interviewId}
+          key={location.key}
           sessionId={sessionId}
-          camera={location.state?.camera === true}
-          interviewId={Number(interviewId)}
-          onFinished={() => navigate(`/interview/report/${interviewId}`, {
+          camera={!practice && location.state?.camera === true}
+          interviewId={practice ? 'practice' : Number(interviewId)}
+          initialTiming={!practice ? location.state?.timing ?? null : null}
+          practice={practice}
+          onFinished={() => handleNav('dashboard')}
+          onViewReport={!practice ? () => navigate(`/interview/report/${interviewId}`, {
             replace: true,
             state: { from: '/interview' },
-          })}
+          }) : undefined}
           onExit={() => handleNav('dashboard')}
+          onRetake={() => (practice ? navigate('/interview/practice', { replace: true }) : handleNav('interview'))}
+          onPractice={() => navigate('/interview/practice')}
         />
       ) : (
         <div className="max-w-3xl mx-auto rounded-2xl border shadow-xl p-6 sm:p-8 space-y-4 bg-white border-slate-200 text-slate-900 dark:bg-[#0d111d] dark:border-slate-800 dark:text-slate-100">
@@ -203,6 +222,10 @@ export default function App() {
             <Route path="/oauth/callback" element={<OAuthCallback />} />
 
 
+            {/* Full-screen interview workspace */}
+            <Route path="/interview/room/:interviewId" element={<ProtectedRoute><InterviewRoomPage /></ProtectedRoute>} />
+            <Route path="/interview/practice" element={<ProtectedRoute><InterviewRoomPage practice /></ProtectedRoute>} />
+
             {/* Protected application views wrapped in AppLayout */}
             <Route
               element={
@@ -220,7 +243,6 @@ export default function App() {
               <Route path="/voice-test" element={<VoiceTestPage />} />
               <Route path="/interview" element={<InterviewSetupPage />} />
               <Route path="/interview/report/:interviewId?" element={<InterviewReport />} />
-              <Route path="/interview/room/:interviewId" element={<InterviewRoomPage />} />
 
               {/* Backward compatibility redirects */}
               <Route path="/aptitude-bank" element={<Navigate to="/aptitude" replace />} />

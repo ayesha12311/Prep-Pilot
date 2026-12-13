@@ -1,3 +1,5 @@
+import json
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -348,3 +350,119 @@ def test_ai_routes_ignore_human_interviews(client, db_session, profile):
         200, True, 404,
     )
     assert human.camera_opt_in is False
+
+
+def _visual_payload():
+    face = [{"x": 0.5, "y": 0.5, "z": 0.0} for _ in range(478)]
+    face[33]["x"], face[263]["x"] = 0.25, 0.75
+    return json.dumps({
+        "landmarks": face,
+        "metrics": {
+            "faceDetected": True,
+            "landmarkCount": 478,
+            "eyeContactPct": 100,
+            "headStability": 96,
+            "postureStability": 80,
+            "gestureFrequency": 4.5,
+            "timestampMs": 1234,
+        },
+    })
+
+
+@pytest.mark.parametrize(("opted_in", "landmarks", "expected"), [
+    (True, _visual_payload(), {
+        "score": 9.4,
+        "eye_contact_pct": 100.0,
+        "posture_stability": 80.0,
+        "gesture_frequency": 4.5,
+    }),
+    (True, None, None),
+    (True, "not json", None),
+    (True, "[1, 2]", None),
+    (False, _visual_payload(), None),
+    (True, json.dumps({"metrics": {"faceDetected": False, "eyeContactPct": 0}}), {
+        "score": 0.0,
+        "eye_contact_pct": 0.0,
+        "posture_stability": None,
+        "gesture_frequency": None,
+    }),
+    (True, json.dumps({"metrics": {
+        "faceDetected": False, "eyeContactPct": None, "detectorFailed": True,
+    }}), None),
+], ids=["persisted", "camera-off", "malformed", "not-an-object", "not-opted-in",
+        "no-face", "detector-failed"])
+def test_answer_persists_visual_json(client, db_session, opted_in, landmarks, expected):
+    interview = InterviewSession(session_id=1, mode="ai", camera_opt_in=opted_in)
+    interview.questions = [InterviewQuestion(question_text="Why this role?", order_index=0)]
+    db_session.add(interview)
+    db_session.commit()
+
+    data = {"question_id": str(interview.questions[0].id), "answer_text": "I enjoy debugging."}
+    if landmarks is not None:
+        data["landmarks"] = landmarks
+    response = client.post(f"{BASE}/{interview.id}/answer", data=data)
+
+    assert response.status_code == 200
+    db_session.expire_all()
+    answer = db_session.query(InterviewAnswer).filter_by(interview_id=interview.id).one()
+    assert answer.visual_json == expected
+
+
+def test_start_and_timing_endpoint_use_persisted_started_at(client, db_session, profile):
+    start = client.post(f"{BASE}/start/1")
+    assert start.status_code == 200
+    start_body = start.json()
+    interview_id = start_body["interview_id"]
+    assert start_body["time_budget_seconds"] == 1800
+    assert start_body["started_at"] is not None
+    assert 1790 <= start_body["remaining_time_seconds"] <= 1800
+
+    # Backdate started_at by 10 minutes: neither /timing nor resuming /start resets it.
+    interview = db_session.get(InterviewSession, interview_id)
+    original_started_at = datetime.utcnow() - timedelta(minutes=10)
+    interview.started_at = original_started_at
+    db_session.commit()
+
+    timing = client.get(f"{BASE}/{interview_id}/timing")
+    assert timing.status_code == 200
+    timing_body = timing.json()
+    assert timing_body["interview_id"] == interview_id
+    assert timing_body["status"] == "in_progress"
+    assert timing_body["time_budget_seconds"] == 1800
+    assert 595 <= timing_body["elapsed_seconds"] <= 610
+    assert 1190 <= timing_body["remaining_time_seconds"] <= 1205
+    assert timing_body["is_expired"] is False
+
+    resumed = client.post(f"{BASE}/start/1")
+    assert resumed.status_code == 200
+    assert resumed.json()["interview_id"] == interview_id
+    assert 1190 <= resumed.json()["remaining_time_seconds"] <= 1205
+    db_session.expire_all()
+    assert db_session.get(InterviewSession, interview_id).started_at == original_started_at
+
+    # Ownership check: another session cannot inspect this interview's timing.
+    client.use_session(2)
+    assert client.get(f"{BASE}/{interview_id}/timing").status_code == 404
+
+
+def test_timing_endpoint_reports_expired_and_finished_states(client, db_session, profile):
+    interview_id = client.post(f"{BASE}/start/1").json()["interview_id"]
+    interview = db_session.get(InterviewSession, interview_id)
+    interview.started_at = datetime.utcnow() - timedelta(minutes=31)
+    db_session.commit()
+
+    expired = client.get(f"{BASE}/{interview_id}/timing")
+    assert expired.status_code == 200
+    assert expired.json()["remaining_time_seconds"] == 0.0
+    assert expired.json()["is_expired"] is True
+
+    # Finishing also locks remaining_time_seconds at 0.0 and is_expired=True.
+    interview.started_at = datetime.utcnow() - timedelta(minutes=2)
+    interview.status = "finished"
+    db_session.commit()
+
+    finished = client.get(f"{BASE}/{interview_id}/timing")
+    assert finished.status_code == 200
+    assert finished.json()["status"] == "finished"
+    assert finished.json()["remaining_time_seconds"] == 0.0
+    assert finished.json()["is_expired"] is True

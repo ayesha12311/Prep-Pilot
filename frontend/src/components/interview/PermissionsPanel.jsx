@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
+﻿import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react';
 
 function stopStreamTracks(stream) {
   if (!stream || typeof stream.getTracks !== 'function') return;
@@ -25,12 +25,16 @@ function mapCameraError(error) {
   return 'Camera could not be started. You can continue with audio only.';
 }
 
-export default function PermissionsPanel({
+// `preview` fills its parent with a large webcam tile; the parent then drives the camera
+// through the ref ({ enable, disable }) and follows it with `onStatusChange`.
+function PermissionsPanel({
   preview = false,
   initiallyEnabled = false,
+  videoRef: externalVideoRef,
   onCameraStream,
   onCameraDisabled,
-}) {
+  onStatusChange,
+}, controlRef) {
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [cameraError, setCameraError] = useState('');
   const [cameraLoading, setCameraLoading] = useState(false);
@@ -113,7 +117,8 @@ export default function PermissionsPanel({
     };
   }, []);
 
-  const videoRef = useRef(null);
+  const internalVideoRef = useRef(null);
+  const videoRef = externalVideoRef || internalVideoRef;
   const initialRequest = useRef(initiallyEnabled);
   useEffect(() => {
     if (!initialRequest.current) return;
@@ -131,36 +136,50 @@ export default function PermissionsPanel({
     return () => { video.srcObject = null; };
   }, [cameraEnabled, preview]);
 
+  useImperativeHandle(controlRef, () => ({ enable: enableCamera, disable: disableCamera }), [enableCamera, disableCamera]);
+
+  useEffect(() => {
+    onStatusChange?.({ enabled: cameraEnabled, loading: cameraLoading });
+  }, [cameraEnabled, cameraLoading, onStatusChange]);
+
+  if (preview) {
+    return (
+      <section aria-label="Interview permissions" className="absolute inset-0 grid place-items-center bg-slate-900 text-slate-200">
+        {cameraEnabled ? (
+          <video ref={videoRef} muted autoPlay playsInline aria-label="Your camera" className="absolute inset-0 h-full w-full -scale-x-100 object-cover" />
+        ) : (
+          <div className="px-6 text-center">
+            <p className="text-base font-semibold">{cameraLoading ? 'Requesting camera permission…' : 'Camera off'}</p>
+            <p className="mt-1 text-xs text-slate-400">Your video stays in this browser.</p>
+            {cameraError && <p role="alert" className="mt-3 text-sm font-medium text-rose-300">{cameraError}</p>}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label="Interview permissions"
       className="space-y-3 rounded-xl border border-theme-subtle bg-theme-inner p-4"
     >
-      {preview ? (
-        <div className="grid place-items-center rounded-lg bg-slate-950 text-white h-36 overflow-hidden">
-          {cameraEnabled
-            ? <video ref={videoRef} muted autoPlay playsInline aria-label="Your camera" className="w-full h-36 object-cover" />
-            : <span className="text-sm">Camera off</span>}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-theme-primary">Interview permissions</h3>
+          <p className="text-xs text-theme-secondary mt-0.5">
+            Microphone access is handled separately when recording starts.
+          </p>
         </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h3 className="text-sm font-semibold text-theme-primary">Interview permissions</h3>
-            <p className="text-xs text-theme-secondary mt-0.5">
-              Microphone access is handled separately when recording starts.
-            </p>
-          </div>
-          <span
-            className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
-              cameraEnabled
-                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
-                : 'bg-theme-surface text-theme-secondary border-theme-subtle'
-            }`}
-          >
-            {cameraEnabled ? 'Camera: On' : 'Audio-only mode'}
-          </span>
-        </div>
-      )}
+        <span
+          className={`px-2.5 py-1 rounded-lg text-xs font-semibold border ${
+            cameraEnabled
+              ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+              : 'bg-theme-surface text-theme-secondary border-theme-subtle'
+          }`}
+        >
+          {cameraEnabled ? 'Camera: On' : 'Audio-only mode'}
+        </span>
+      </div>
       <div className="flex flex-wrap items-center gap-3">
         {cameraEnabled ? (
           <button
@@ -193,3 +212,5 @@ export default function PermissionsPanel({
     </section>
   );
 }
+
+export default forwardRef(PermissionsPanel);

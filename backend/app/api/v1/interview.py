@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, File, Form, status
+from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 from contextlib import contextmanager
@@ -22,6 +23,7 @@ from app.models.interviewer_availability import InterviewerAvailability
 from app.schemas.interview import (
     InterviewStartRequest,
     InterviewStartResponse,
+    InterviewTimingResponse,
     QuestionResponse,
     TranscribeResponse,
     AnswerSubmitResponse,
@@ -40,6 +42,7 @@ from app.agents.question_generator import generate_questions
 from app.agents.report_agent import generate_report
 from app.services.interview_orchestrator import (
     OrchestratorError,
+    compute_interview_timing,
     interview_finish_lock,
     process_interview_answer,
     wait_for_interview_evaluations,
@@ -175,6 +178,7 @@ def start_ai_interview(
         if existing_q_count > 0:
             existing_active.camera_opt_in = camera_opt_in
             db.commit()
+            timing = compute_interview_timing(existing_active)
             return InterviewStartResponse(
                 interview_id=existing_active.id,
                 session_id=session_id,
@@ -182,6 +186,9 @@ def start_ai_interview(
                 camera_opt_in=existing_active.camera_opt_in,
                 status=existing_active.status,
                 questions_count=existing_q_count,
+                started_at=timing["started_at"],
+                time_budget_seconds=timing["time_budget_seconds"],
+                remaining_time_seconds=timing["remaining_time_seconds"],
                 message="Resuming active interview session.",
             )
 
@@ -225,6 +232,7 @@ def start_ai_interview(
     interview.camera_opt_in = camera_opt_in
     interview.questions.extend(questions)
     db.commit()
+    timing = compute_interview_timing(interview)
 
     return InterviewStartResponse(
         interview_id=interview.id,
@@ -233,7 +241,49 @@ def start_ai_interview(
         camera_opt_in=interview.camera_opt_in,
         status=interview.status,
         questions_count=len(questions),
+        started_at=timing["started_at"],
+        time_budget_seconds=timing["time_budget_seconds"],
+        remaining_time_seconds=timing["remaining_time_seconds"],
         message="Interview session started and questions generated successfully.",
+    )
+
+
+# ============================================================================
+# MODULE 3 ENDPOINT A2: GET AUTHORITATIVE INTERVIEW TIMING
+# GET /api/v1/interview/ai/{interview_id}/timing
+# ============================================================================
+
+@router.get(
+    "/ai/{interview_id}/timing",
+    response_model=InterviewTimingResponse,
+    responses={404: {"model": APIErrorResponse}},
+)
+def get_interview_timing(
+    interview_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns authoritative server-computed remaining time based on InterviewSession.started_at.
+    """
+    interview = _get_owned_interview(interview_id, user, db)
+    if not interview or interview.mode != "ai":
+        return api_error(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message=f"Interview with ID {interview_id} not found.",
+            code="INTERVIEW_NOT_FOUND",
+        )
+
+    timing = compute_interview_timing(interview)
+    finished = interview.status == "finished"
+    return InterviewTimingResponse(
+        interview_id=interview.id,
+        status=interview.status,
+        started_at=timing["started_at"],
+        time_budget_seconds=timing["time_budget_seconds"],
+        elapsed_seconds=timing["elapsed_seconds"],
+        remaining_time_seconds=0.0 if finished else timing["remaining_time_seconds"],
+        is_expired=finished or timing["is_expired"],
     )
 
 
@@ -584,7 +634,7 @@ async def transcribe_audio(
             )
 
         with _temporary_audio(content) as temp_path:
-            result = transcribe_audio_file(temp_path)
+            result = await run_in_threadpool(transcribe_audio_file, temp_path)
         return TranscribeResponse(**result)
 
     except STTError as exc:

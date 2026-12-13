@@ -341,6 +341,25 @@ def build_dialogue_history(
     return history
 
 
+def compute_interview_timing(
+    interview: InterviewSession,
+    now: Optional[datetime] = None,
+) -> Dict[str, Any]:
+    """Compute authoritative server wall-clock timing from InterviewSession.started_at."""
+    current_time = now or datetime.utcnow()
+    started_at = interview.started_at
+    time_budget = int(settings.INTERVIEW_TIME_BUDGET_SECONDS)
+    elapsed_seconds = max(0.0, (current_time - started_at).total_seconds()) if started_at else 0.0
+    remaining_time_seconds = max(0.0, float(time_budget) - elapsed_seconds)
+    return {
+        "started_at": started_at,
+        "time_budget_seconds": time_budget,
+        "elapsed_seconds": round(elapsed_seconds, 2),
+        "remaining_time_seconds": round(remaining_time_seconds, 2),
+        "is_expired": remaining_time_seconds <= 0.0,
+    }
+
+
 def build_dialogue_context(
     interview: InterviewSession,
     questions: List[InterviewQuestion],
@@ -350,11 +369,9 @@ def build_dialogue_context(
     now: Optional[datetime] = None,
 ) -> Dict[str, Any]:
     """Build budget and profile context using persisted session timestamps and limits."""
-    current_time = now or datetime.utcnow()
-    started_at = interview.started_at
-    elapsed_seconds = max(0.0, (current_time - started_at).total_seconds()) if started_at else 0.0
-    time_budget = float(settings.INTERVIEW_TIME_BUDGET_SECONDS)
-    remaining_time_seconds = max(0.0, time_budget - elapsed_seconds)
+    timing = compute_interview_timing(interview, now=now)
+    elapsed_seconds = timing["elapsed_seconds"]
+    remaining_time_seconds = timing["remaining_time_seconds"]
 
     total_questions = len(questions)
     current_question_index = next(
