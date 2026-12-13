@@ -30,6 +30,7 @@ function DashboardPage() {
     <UnifiedDashboard
       sessionId={sessionId}
       onResetProfile={() => handleNav('setup')}
+      onOpenResume={() => handleNav('resume')}
       onOpenAptitudeBank={() => handleNav('aptitude')}
       onOpenAptitudeQuiz={() => handleNav('aptitude_quiz')}
       onOpenInterview={() => handleNav('interview')}

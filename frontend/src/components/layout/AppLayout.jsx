@@ -113,6 +113,27 @@ export default function AppLayout() {
     }
   };
 
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return;
+    if (q.includes('resume') || q.includes('ats') || q.includes('cv')) {
+      handleNav('resume');
+    } else if (q.includes('quiz') || q.includes('test') || q.includes('exam')) {
+      handleNav('aptitude_quiz');
+    } else if (q.includes('aptitude') || q.includes('question') || q.includes('bank')) {
+      handleNav('aptitude');
+    } else if (q.includes('interview') || q.includes('mock') || q.includes('voice')) {
+      handleNav('interview');
+    } else if (q.includes('profile') || q.includes('setup') || q.includes('jd') || q.includes('role')) {
+      handleNav('setup');
+    } else if (q.includes('report')) {
+      handleNav('aptitude_report');
+    } else {
+      handleNav('aptitude');
+    }
+  };
+
   const handleLogout = () => {
     logout();
     navigate('/login');
@@ -317,6 +338,9 @@ export default function AppLayout() {
                   }`} />
                   <span>Mock Interview</span>
                 </div>
+                {view === 'interview' && (
+                  <span className={`w-1.5 h-1.5 rounded-full ${isDark ? 'bg-cyan-400 shadow-sm shadow-cyan-400' : 'bg-indigo-600'}`}></span>
+                )}
               </button>
 
               {/* Career Roadmap */}
@@ -337,7 +361,7 @@ export default function AppLayout() {
           </div>
 
           {/* Bottom Readiness Meter */}
-          <div className="p-4 border-t border-slate-800/60">
+          <div className={`p-4 border-t ${isDark ? 'border-slate-800/80' : 'border-slate-200'}`}>
             <div className={`p-3.5 rounded-2xl border transition-all ${
               isDark
                 ? 'bg-gradient-to-b from-[#131929] to-[#0a0d14] border-slate-800 text-slate-300'
@@ -345,18 +369,18 @@ export default function AppLayout() {
             }`}>
               <div className="flex items-center justify-between text-xs font-semibold mb-2">
                 <span className="flex items-center gap-1.5">
-                  <Zap className="w-3.5 h-3.5 text-cyan-400" /> Placement Readiness
+                  <Zap className="w-3.5 h-3.5 text-cyan-500" /> Placement Readiness
                 </span>
                 {dashboard.score != null && (
-                  <span className="font-mono text-cyan-400 font-bold">{dashboard.readiness}</span>
+                  <span className={`font-mono font-bold ${isDark ? 'text-cyan-400' : 'text-cyan-700'}`}>{dashboard.readiness}</span>
                 )}
               </div>
               {dashboard.score == null ? (
                 <p className="text-xs">{dashboard.readiness}</p>
               ) : (
                 <div role="progressbar" aria-label="Placement Readiness" aria-valuenow={dashboard.score}
-                  className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                  <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-1.5 rounded-full"
+                  className={`w-full rounded-full h-1.5 overflow-hidden ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                  <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-1.5 rounded-full transition-all duration-500"
                     style={{ width: dashboard.readiness }} />
                 </div>
               )}
@@ -368,26 +392,27 @@ export default function AppLayout() {
         {sidebarOpen && (
           <div
             onClick={() => setSidebarOpen(false)}
-            className="fixed inset-0 bg-black/60 backdrop-blur-xs z-30 lg:hidden"
+            className="fixed inset-0 bg-black/60 backdrop-blur-sm z-30 lg:hidden"
           />
         )}
 
         {/* RIGHT MAIN CONTAINER */}
-        <div className="flex-1 flex flex-col min-w-0 lg:pl-64">
+        <div className="flex-1 flex flex-col min-w-0 lg:pl-64 relative">
 
           {/* TOP NAVBAR / HEADER */}
           <header
-            className={`h-16 border-b flex items-center justify-between px-4 sm:px-8 sticky top-0 z-20 backdrop-blur-md transition-colors duration-200 ${
+            className={`h-16 border-b flex items-center justify-between px-4 sm:px-6 lg:px-8 sticky top-0 z-20 backdrop-blur-md transition-colors duration-200 ${
               isDark
-                ? 'bg-[#0a0d14]/80 border-slate-800/80 text-white'
-                : 'bg-white/80 border-slate-200 text-slate-900 shadow-xs'
+                ? 'bg-[#0a0d14]/85 border-slate-800/80 text-white'
+                : 'bg-white/85 border-slate-200 text-slate-900 shadow-xs'
             }`}
           >
             {/* Left: Mobile hamburger & search */}
-            <div className="flex items-center gap-4 flex-1 min-w-0">
+            <div className="flex items-center gap-3 sm:gap-4 flex-1 min-w-0">
               <button
                 onClick={() => setSidebarOpen(true)}
-                className={`lg:hidden p-2 rounded-xl border transition ${
+                aria-label="Open navigation menu"
+                className={`lg:hidden p-2 rounded-xl border transition shrink-0 ${
                   isDark
                     ? 'border-slate-800 hover:bg-slate-800 text-slate-400'
                     : 'border-slate-200 hover:bg-slate-100 text-slate-600'
@@ -396,26 +421,39 @@ export default function AppLayout() {
                 <Menu className="w-5 h-5" />
               </button>
 
-              <div className="relative max-w-md w-full hidden sm:block">
-                <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 ${
+              <form onSubmit={handleSearchSubmit} className="relative max-w-md w-full hidden sm:block">
+                <Search className={`w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none ${
                   isDark ? 'text-slate-500' : 'text-slate-400'
                 }`} />
                 <input
                   type="text"
                   placeholder="Search questions, skills, keywords..."
+                  aria-label="Search questions, skills, keywords"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className={`w-full pl-10 pr-4 py-2 text-xs rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-cyan-500/20 ${
+                  className={`w-full pl-10 ${searchQuery ? 'pr-8' : 'pr-4'} py-2 text-xs rounded-xl border transition focus:outline-none focus:ring-2 focus:ring-cyan-500/20 ${
                     isDark
                       ? 'bg-[#0f1422] border-slate-800/80 text-white placeholder-slate-500 focus:border-cyan-500/50'
                       : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400 focus:border-indigo-500/50'
                   }`}
                 />
-              </div>
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Clear search"
+                    className={`absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded transition ${
+                      isDark ? 'text-slate-500 hover:text-slate-200' : 'text-slate-400 hover:text-slate-700'
+                    }`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </form>
             </div>
 
             {/* Right: Actions, AI Copilot, Theme toggle, Profile, Logout */}
-            <div className="flex items-center gap-1 sm:gap-3">
+            <div className="flex items-center gap-1 sm:gap-3 shrink-0">
               <HeaderDropdown
                 label="AI Copilot"
                 icon={Sparkles}
@@ -452,31 +490,32 @@ export default function AppLayout() {
               {/* Theme Toggle Button */}
               <button
                 onClick={toggleTheme}
-                className={`p-2 rounded-xl border transition ${
+                className={`p-2 rounded-xl border transition cursor-pointer ${
                   isDark
                     ? 'border-slate-800 hover:bg-slate-800 text-amber-400 hover:text-amber-300'
                     : 'border-slate-200 hover:bg-slate-100 text-indigo-600 hover:text-indigo-700'
                 }`}
                 title={`Switch to ${isDark ? 'Light' : 'Dark'} Mode`}
+                aria-label={`Switch to ${isDark ? 'Light' : 'Dark'} Mode`}
               >
                 {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
               </button>
 
-              <div className={`h-6 w-px mx-1 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
+              <div className={`h-6 w-px mx-0.5 ${isDark ? 'bg-slate-800' : 'bg-slate-200'}`} />
 
               {/* User Profile Pill */}
               <button
                 onClick={() => handleNav('setup')}
-                className={`flex items-center gap-2.5 p-1 sm:px-2.5 sm:py-1 rounded-xl border transition ${
+                className={`flex items-center gap-2 p-1 sm:px-2.5 sm:py-1 rounded-xl border transition cursor-pointer ${
                   isDark
                     ? 'bg-slate-800/40 hover:bg-slate-800 border-slate-800'
                     : 'bg-slate-100 hover:bg-slate-200 border-slate-200'
                 }`}
               >
                 <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow">
-                  {candidateName.charAt(0)}
+                  {candidateName ? candidateName.charAt(0).toUpperCase() : 'U'}
                 </div>
-                <span className={`text-xs font-semibold hidden md:inline truncate max-w-[90px] ${
+                <span className={`text-xs font-semibold hidden md:inline truncate max-w-[140px] ${
                   isDark ? 'text-slate-200' : 'text-slate-800'
                 }`}>
                   {candidateName}
@@ -486,7 +525,7 @@ export default function AppLayout() {
               {/* Logout Button */}
               <button
                 onClick={handleLogout}
-                className={`p-2 rounded-xl border transition ${
+                className={`p-2 rounded-xl border transition cursor-pointer ${
                   isDark
                     ? 'text-slate-400 hover:text-white bg-slate-800/40 hover:bg-slate-800 border-slate-800'
                     : 'text-slate-600 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 border-slate-200'
@@ -506,14 +545,14 @@ export default function AppLayout() {
 
           {/* Modern Footer */}
           <footer
-            className={`border-t py-5 px-6 text-center text-xs flex flex-col sm:flex-row items-center justify-between gap-2 transition-colors duration-200 ${
+            className={`border-t py-3.5 px-6 text-center text-xs flex flex-col sm:flex-row items-center justify-between gap-2 transition-colors duration-200 ${
               isDark
                 ? 'border-slate-800/80 text-slate-500 bg-[#0d111d]/50'
                 : 'border-slate-200 text-slate-500 bg-white'
             }`}
           >
             <div>
-              Prep-Pilot Placement Preparation Platform • Member 2 Frontend Edition
+              Prep-Pilot • Placement Copilot
             </div>
             <div className={`flex items-center gap-4 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
               <button onClick={() => handleNav('dashboard')} className="hover:text-cyan-500 transition">

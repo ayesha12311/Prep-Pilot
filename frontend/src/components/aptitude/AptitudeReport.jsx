@@ -112,22 +112,22 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
   ];
 
   return (
-    <div className="min-h-screen p-4 sm:p-6 lg:p-8">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-8 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div className="space-y-5 pb-8">
+      <div className="space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <h1 className="mt-1 text-3xl font-extrabold text-slate-900 dark:text-white">
+            <h1 className="text-2xl sm:text-[28px] font-extrabold tracking-tight text-slate-900 dark:text-white">
               Aptitude Report
             </h1>
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               Your test performance and category-wise analysis.
             </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             {(onBackToAptitude || onBackToQuiz) && (
               <button
                 onClick={onBackToAptitude || onBackToQuiz}
-                className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-750 transition"
+                className="px-4 py-2 rounded-xl text-xs font-bold border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0f1422] text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
               >
                 ← Back to Aptitude
               </button>
@@ -135,7 +135,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
             {onBackToDashboard && (
               <button
                 onClick={onBackToDashboard}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-sm hover:opacity-90 transition"
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-[#2F6FE0] to-[#4F46E5] text-white shadow-sm hover:opacity-95 transition cursor-pointer"
               >
                 Dashboard
               </button>
@@ -147,20 +147,20 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
           {cards.map(([label, value]) => (
             <div
               key={label}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-[#0d111d]"
+              className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 shadow-xs dark:border-slate-800/90 dark:bg-[#111625]/90"
             >
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                 {label}
               </p>
-              <p className="mt-2 text-2xl font-extrabold text-slate-900 dark:text-white">
+              <p className="mt-1.5 text-2xl font-extrabold text-slate-900 dark:text-white">
                 {value}
               </p>
             </div>
           ))}
         </div>
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0d111d]">
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800/90 dark:bg-[#111625]/90">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Performance Breakdown
             </h2>
@@ -196,7 +196,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0d111d]">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800/90 dark:bg-[#111625]/90">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Strengths & Weaknesses
             </h2>
@@ -239,7 +239,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
           </section>
         </div>
 
-        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0d111d]">
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800/90 dark:bg-[#111625]/90">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             Category-wise Performance
           </h2>
@@ -312,7 +312,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
         </section>
 
         {report.answers_summary && report.answers_summary.length > 0 && (
-          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0d111d]">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800/90 dark:bg-[#111625]/90">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Question Breakdown & Explanations
             </h2>
@@ -375,7 +375,7 @@ function AptitudeReport({ sessionId, initialReport = null, onBackToAptitude, onB
         )}
 
         {history.length > 0 && (
-          <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-[#0d111d]">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs dark:border-slate-800/90 dark:bg-[#111625]/90">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
               Aptitude Test History
             </h2>

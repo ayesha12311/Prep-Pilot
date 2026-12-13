@@ -219,32 +219,32 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
   };
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-8 space-y-8 animate-fadeIn">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       {/* Top Header & Breadcrumbs */}
-      <div className={`flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b ${
+      <div className={`flex flex-col md:flex-row md:items-center justify-between gap-4 pb-5 border-b ${
         isDark ? 'border-slate-800/80' : 'border-slate-200'
       }`}>
         <div>
-          <div className="flex items-center gap-2 mb-2">
+          <div className="flex items-center gap-2 mb-1.5">
             <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium border ${
               isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
             }`}>
               <Sparkles className="w-3 h-3" />
-              Member 2 • Candidate Profile
+              Candidate Profile
             </span>
-            <span className={`text-xs font-mono ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
-              Shared Evaluation Engine
+            <span className={`text-xs ${isDark ? 'text-slate-500' : 'text-slate-400'}`}>
+              Shared Role &amp; JD Configuration
             </span>
           </div>
-          <h1 className={`text-3xl font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
-            Candidate Profile & Placement Target
+          <h1 className={`text-2xl sm:text-[28px] font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+            Candidate Profile &amp; Placement Target
           </h1>
-          <p className={`text-sm mt-1 max-w-2xl ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+          <p className={`text-xs sm:text-sm mt-1 max-w-2xl ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
             Configure your candidate background, skills, target role, and job description. These shared inputs power ATS analysis, personalized aptitude questions, and the AI mock interview.
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={handleLoadSampleData}
@@ -279,8 +279,12 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
         <div
           className={`p-4 rounded-xl text-sm flex items-start gap-3 border transition-all duration-200 ${
             statusMessage.type === 'success'
-              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
-              : 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+              ? isDark
+                ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-300'
+                : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              : isDark
+              ? 'bg-rose-950/40 border-rose-500/40 text-rose-300'
+              : 'bg-rose-50 border-rose-200 text-rose-800'
           }`}
         >
           {statusMessage.type === 'success' ? (
@@ -302,23 +306,23 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
       )}
 
       {/* Main Form */}
-      <form onSubmit={handleSubmit} className="space-y-8">
-        
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-stretch">
         {/* SECTION 1: Personal Information */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-5 sm:p-6 relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-cyan-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="absolute top-0 left-0 w-1 h-full bg-cyan-500"></div>
+          <div className="flex items-center gap-2.5 mb-5">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
             }`}>
               <User className="w-5 h-5" />
             </div>
             <div>
-              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <h2 className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 1. Personal Information
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -327,7 +331,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
@@ -417,19 +421,19 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
         {/* SECTION 2: Academic & Education */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-5 sm:p-6 relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-indigo-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="absolute top-0 left-0 w-1 h-full bg-indigo-500"></div>
+          <div className="flex items-center gap-2.5 mb-5">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-indigo-500/10 text-indigo-400 border-indigo-500/20' : 'bg-indigo-50 text-indigo-700 border-indigo-200'
             }`}>
               <GraduationCap className="w-5 h-5" />
             </div>
             <div>
-              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <h2 className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 2. Academic & Education
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -438,7 +442,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
@@ -519,22 +523,24 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
         </div>
+        </div>
 
+        <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 items-stretch">
         {/* SECTION 3: Target Role & Placement Preferences */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-5 sm:p-6 relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-purple-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="absolute top-0 left-0 w-1 h-full bg-purple-500"></div>
+          <div className="flex items-center gap-2.5 mb-5">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' : 'bg-purple-50 text-purple-700 border-purple-200'
             }`}>
               <Briefcase className="w-5 h-5" />
             </div>
             <div>
-              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <h2 className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 3. Target Role & Career Preferences
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -543,7 +549,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
@@ -631,19 +637,19 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
 
         {/* SECTION 4: Technical Skills Management */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-5 sm:p-6 relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500"></div>
+          <div className="flex items-center gap-2.5 mb-5">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/20' : 'bg-emerald-50 text-emerald-700 border-emerald-200'
             }`}>
               <Code2 className="w-5 h-5" />
             </div>
             <div>
-              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <h2 className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 4. Technical Skills & Competencies
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -746,22 +752,23 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
         </div>
+        </div>
 
         {/* SECTION 5: Shared Resume & Target Job Description */}
         <div
-          className={`rounded-2xl p-6 shadow-xl relative overflow-hidden border transition ${
+          className={`rounded-2xl p-5 sm:p-6 relative overflow-hidden border transition ${
             isDark ? 'bg-[#111625]/90 border-slate-800/90' : 'bg-white border-slate-200 shadow-xs'
           }`}
         >
-          <div className="absolute top-0 left-0 w-1.5 h-full bg-cyan-500"></div>
-          <div className="flex items-center gap-2 mb-6">
+          <div className="absolute top-0 left-0 w-1 h-full bg-cyan-500"></div>
+          <div className="flex items-center gap-2.5 mb-5">
             <div className={`p-2 rounded-lg border ${
               isDark ? 'bg-cyan-500/10 text-cyan-400 border-cyan-500/20' : 'bg-cyan-50 text-cyan-700 border-cyan-200'
             }`}>
               <FileText className="w-5 h-5" />
             </div>
             <div>
-              <h2 className={`text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              <h2 className={`text-base sm:text-lg font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
                 5. Shared Resume & Job Description (JD)
               </h2>
               <p className={`text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -770,16 +777,16 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
           </div>
 
-          <div className="space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
             {/* Resume Upload Box */}
-            <div>
+            <div className="lg:col-span-5 flex flex-col">
               <label className={`block text-xs font-semibold uppercase tracking-wider mb-2 ${
                 isDark ? 'text-slate-300' : 'text-slate-700'
               }`}>
                 Upload Candidate Resume (PDF / DOCX)
               </label>
               <div
-                className={`border-2 border-dashed rounded-2xl p-6 transition text-center group cursor-pointer relative ${
+                className={`flex-1 flex items-center justify-center border-2 border-dashed rounded-2xl p-6 transition text-center group cursor-pointer relative ${
                   isDark
                     ? 'border-slate-700/80 hover:border-cyan-500/60 bg-[#0a0d14]/60'
                     : 'border-slate-300 hover:border-cyan-500/70 bg-slate-50/80 hover:bg-slate-100/60'
@@ -800,8 +807,8 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                   <div className={`text-sm font-semibold ${isDark ? 'text-slate-200' : 'text-slate-800'}`}>
                     {profile.resumeFileName ? (
                       <span className="text-cyan-500 flex items-center gap-1.5">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-500 inline" />
-                        Selected: {profile.resumeFileName}
+                        <CheckCircle2 className="w-4 h-4 text-emerald-500 inline shrink-0" />
+                        <span className="break-words">Selected: {profile.resumeFileName}</span>
                       </span>
                     ) : (
                       <span>Click or drag and drop your resume file here</span>
@@ -815,7 +822,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
             </div>
 
             {/* Pasted Target Job Description */}
-            <div>
+            <div className="lg:col-span-7 flex flex-col">
               <div className="flex justify-between items-center mb-2">
                 <label className={`block text-xs font-semibold uppercase tracking-wider ${
                   isDark ? 'text-slate-300' : 'text-slate-700'
@@ -831,7 +838,7 @@ export default function ProfileSetup({ onProfileComplete, onCancel }) {
                 value={profile.jobDescription}
                 onChange={(e) => handleChange('jobDescription', e.target.value)}
                 placeholder="Paste the full job specification, roles & responsibilities, and required qualifications here..."
-                className={`w-full rounded-xl px-4 py-3 text-sm transition leading-relaxed focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
+                className={`flex-1 w-full rounded-xl px-4 py-3 text-sm transition leading-relaxed focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 ${
                   errors.jobDescription ? 'border-rose-500' : isDark ? 'border-slate-800' : 'border-slate-300'
                 } ${
                   isDark

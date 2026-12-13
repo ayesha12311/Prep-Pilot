@@ -9,6 +9,9 @@ import {
   Sparkles,
   ArrowRight,
   Upload,
+  FolderOpen,
+  Search,
+  BarChart3,
   Code,
   Building2,
   ChevronRight,
@@ -20,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useOutletContext } from 'react-router-dom';
 import { api } from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
 
 /**
  * ResumeStudioPage — Member 3: Resume Parsing + ATS Scoring / Resume Analysis
@@ -36,12 +40,14 @@ import { api } from '../../services/api';
  *   error      — shows error & retry button
  */
 export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate }) {
+  const { isDark } = useTheme();
   const [state, setState] = useState('checking');
   const [report, setReport] = useState(null);
   const [status, setStatus] = useState(null);
   const { dashboard } = useOutletContext();
   const dashboardData = dashboard.data;
   const [selectedFile, setSelectedFile] = useState(null);
+  const [isDragging, setIsDragging] = useState(false);
   const fileInputRef = useRef(null);
   const [error, setError] = useState('');
   const [showJdModal, setShowJdModal] = useState(false);
@@ -49,11 +55,10 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
   const [expandedMatched, setExpandedMatched] = useState(false);
   const [expandedMissing, setExpandedMissing] = useState(false);
 
-  // File selection handler
-  const handleFileChange = (e) => {
-    const file = e.target.files?.[0];
+  const validateAndSelectFile = (file) => {
     if (!file) return;
-    const ext = file.name.substring(file.name.lastIndexOf('.')).toLowerCase();
+    const dotIdx = file.name.lastIndexOf('.');
+    const ext = dotIdx >= 0 ? file.name.substring(dotIdx).toLowerCase() : '';
     if (!['.pdf', '.docx', '.doc'].includes(ext)) {
       setError('Please select a valid resume document (.pdf or .docx).');
       return;
@@ -65,7 +70,40 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
     }
   };
 
-  // Load status and report
+  // File selection handler
+  const handleFileChange = (e) => {
+    const file = e.target.files?.[0];
+    validateAndSelectFile(file);
+    e.target.value = '';
+  };
+
+  const handleDragOver = (e) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer?.files?.[0];
+    validateAndSelectFile(file);
+  };
+
+  useEffect(() => {
+    if (!showJdModal) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setShowJdModal(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [showJdModal]);
+
+  // Load status, report, and dashboard metadata
   const loadData = useCallback(async () => {
     if (sessionId == null) return; // auth still loading
     try {
@@ -114,6 +152,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
       dashboard.retry();
       setReport(r);
       setState('success');
+      window.dispatchEvent(new CustomEvent('preppilot:readiness-updated'));
     } catch (err) {
       setReport(null);
       setError(err.message || 'Analysis failed. Please try again.');
@@ -188,13 +227,26 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
     }
   };
 
+  // Shared surface tokens matching Prep-Pilot dark/light palette
+  const cardSurface = isDark
+    ? 'bg-[#111625]/90 border-slate-800/90 text-slate-100'
+    : 'bg-white border-slate-200 text-slate-900 shadow-xs';
+  const innerSurface = isDark
+    ? 'bg-[#0a0d14]/70 border-slate-800 text-slate-200'
+    : 'bg-slate-50 border-slate-200 text-slate-800';
+  const secondaryBtn = isDark
+    ? 'bg-[#0f1422] hover:bg-slate-800 text-slate-200 border-slate-700/80'
+    : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-200 shadow-2xs';
+  const primaryGradientBtn =
+    'bg-gradient-to-r from-[#2F6FE0] via-[#4F46E5] to-[#7B3FF2] hover:opacity-95 text-white shadow-md shadow-indigo-500/20';
+
   // ---------------------------------------------------------------------------
   // Render Non-Success States
   // ---------------------------------------------------------------------------
   if (state === 'checking') {
     return (
-      <div className="max-w-[1240px] mx-auto py-20 flex flex-col items-center justify-center space-y-3 text-theme-secondary">
-        <div className="animate-spin w-8 h-8 border-3 border-[#2F6FE0] border-t-transparent rounded-full" />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 flex flex-col items-center justify-center space-y-3 text-theme-secondary">
+        <div className="animate-spin w-8 h-8 border-2 border-[#2F6FE0] border-t-transparent rounded-full" />
         <p className="text-sm font-medium text-theme-primary">Verifying candidate profile &amp; resume status…</p>
       </div>
     );
@@ -202,15 +254,15 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
 
   if (state === 'incomplete') {
     return (
-      <div className="max-w-2xl mx-auto py-16 px-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
         {/* Breadcrumb */}
-        <div className="flex items-center space-x-2 text-xs text-theme-muted mb-6">
+        <div className="flex items-center space-x-2 text-xs text-theme-muted">
           <span>Prep-Pilot</span>
           <ChevronRight className="w-3.5 h-3.5 text-theme-muted" />
           <span className="text-theme-primary font-semibold">Resume Analysis</span>
         </div>
 
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-8 text-center space-y-5 shadow-2xs">
+        <div className={`max-w-2xl mx-auto rounded-2xl border p-8 text-center space-y-5 ${cardSurface}`}>
           <div className="w-14 h-14 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center mx-auto text-amber-500">
             <AlertTriangle className="w-7 h-7" />
           </div>
@@ -222,7 +274,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
           </div>
           <button
             onClick={onGoToSetup}
-            className="px-6 py-2.5 bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] hover:opacity-95 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-xs transition inline-flex items-center space-x-2 cursor-pointer"
+            className={`px-6 py-2.5 text-xs sm:text-sm font-semibold rounded-xl transition inline-flex items-center space-x-2 cursor-pointer ${primaryGradientBtn}`}
           >
             <span>Complete Profile Setup</span>
             <ArrowRight className="w-4 h-4" />
@@ -233,8 +285,37 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
   }
 
   if (state === 'ready') {
+    const analysisCovers = [
+      {
+        title: 'Keyword Matching',
+        description: `Checks how well your resume includes important keywords for the ${targetRole} role.`,
+        icon: Search,
+        iconBox: isDark
+          ? 'bg-blue-500/15 border-blue-500/25 text-blue-400'
+          : 'bg-blue-50 border-blue-200/80 text-[#2F6FE0]',
+      },
+      {
+        title: 'Skill Gaps',
+        description: 'Identifies key skills or technologies missing from your resume for the target role.',
+        icon: BarChart3,
+        iconBox: isDark
+          ? 'bg-purple-500/15 border-purple-500/25 text-purple-400'
+          : 'bg-purple-50 border-purple-200/80 text-[#7B3FF2]',
+      },
+      {
+        title: 'ATS Readiness',
+        description: "Reviews your resume's format and content for better compatibility with Applicant Tracking Systems (ATS).",
+        icon: FileText,
+        iconBox: isDark
+          ? 'bg-cyan-500/15 border-cyan-500/25 text-cyan-400'
+          : 'bg-cyan-50 border-cyan-200/80 text-cyan-600',
+      },
+    ];
+
+    const canAnalyze = Boolean(selectedFile || status?.has_resume);
+
     return (
-      <div className="max-w-2xl mx-auto py-16 px-4">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
         {/* Hidden real file input */}
         <input
           type="file"
@@ -244,85 +325,220 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
           className="hidden"
         />
 
-        {/* Breadcrumb */}
-        <div className="flex items-center space-x-2 text-xs text-theme-muted mb-6">
-          <span>Prep-Pilot</span>
-          <ChevronRight className="w-3.5 h-3.5 text-theme-muted" />
-          <span className="text-theme-primary font-semibold">Resume Analysis</span>
-        </div>
-
-        <div className="bg-theme-surface border border-theme-subtle rounded-[16px] p-8 text-center space-y-6 shadow-2xs">
-          <div className="w-14 h-14 rounded-2xl bg-[#2F6FE0]/10 border border-[#2F6FE0]/20 flex items-center justify-center mx-auto text-[#2F6FE0]">
-            <Sparkles className="w-7 h-7" />
+        {/* Breadcrumb + Header */}
+        <div className="space-y-2.5">
+          <div className="flex items-center space-x-2 text-xs">
+            <span className={isDark ? 'text-slate-400' : 'text-slate-500'}>Prep-Pilot</span>
+            <ChevronRight className={`w-3.5 h-3.5 ${isDark ? 'text-slate-600' : 'text-slate-400'}`} />
+            <span className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>Resume Analysis</span>
           </div>
+
           <div>
-            <h2 className="text-lg font-bold text-theme-primary">Resume ATS Analysis Studio</h2>
-            <p className="text-theme-secondary text-xs sm:text-sm max-w-md mx-auto mt-1.5 leading-relaxed">
-              Candidate profile is configured for <strong className="text-theme-primary">{targetRole}</strong>.
-              Select your resume to run deep keyword matching, gap extraction, and ATS readiness scoring against the target Job Description.
+            <h1 className={`text-2xl sm:text-[28px] font-extrabold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+              Resume Analysis
+            </h1>
+            <p className={`text-xs sm:text-sm mt-1 ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+              Evaluate your resume for ATS compatibility, relevant keywords, and skill alignment with your target role.
             </p>
           </div>
 
-          {/* Interactive File Selection Area */}
-          {selectedFile ? (
-            <div className="flex items-center justify-between p-4 bg-theme-inner border border-[#2F6FE0]/30 rounded-xl max-w-md mx-auto text-left shadow-2xs">
-              <div className="flex items-center space-x-3 min-w-0">
-                <div className="w-10 h-10 rounded-xl bg-[#2F6FE0]/15 flex items-center justify-center text-[#2F6FE0] flex-shrink-0">
-                  <FileText className="w-5 h-5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-xs font-bold text-theme-primary truncate">{selectedFile.name}</div>
-                  <div className="text-[11px] text-theme-muted">
-                    {(selectedFile.size / 1024).toFixed(1)} KB • Ready for analysis
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="text-xs text-[#2F6FE0] hover:underline font-semibold ml-3 flex-shrink-0 cursor-pointer"
-              >
-                Change
-              </button>
-            </div>
-          ) : (
-            <div
-              onClick={() => fileInputRef.current?.click()}
-              className="p-6 border-2 border-dashed border-theme-subtle hover:border-[#2F6FE0]/60 rounded-2xl max-w-md mx-auto cursor-pointer transition text-center space-y-2.5 bg-theme-inner/30 hover:bg-theme-inner/60 group"
-            >
-              <div className="w-11 h-11 rounded-xl bg-[#2F6FE0]/10 flex items-center justify-center text-[#2F6FE0] mx-auto group-hover:scale-105 transition-transform">
-                <Upload className="w-5 h-5" />
-              </div>
-              <div>
-                <span className="text-xs font-bold text-theme-primary block">Click to choose a resume</span>
-                <p className="text-[11px] text-theme-muted mt-0.5">Supports PDF or DOCX format</p>
-              </div>
-              <span className="inline-block px-2.5 py-1 bg-theme-inner border border-theme-subtle rounded-md text-[11px] text-theme-muted font-medium">
-                No resume selected
-              </span>
-            </div>
-          )}
-
-          {error && (
-            <div className="p-3 bg-rose-500/10 border border-rose-500/20 text-rose-500 rounded-xl text-xs max-w-md mx-auto">
-              {error}
-            </div>
-          )}
-
-          <div>
-            <button
-              type="button"
-              onClick={handleRunAnalysis}
-              disabled={!selectedFile && !status?.has_resume}
-              className={`px-6 py-2.5 font-semibold rounded-xl shadow-xs transition inline-flex items-center space-x-2 text-xs sm:text-sm ${
-                selectedFile || status?.has_resume
-                  ? 'bg-gradient-to-r from-[#2F6FE0] to-[#7B3FF2] hover:opacity-95 text-white cursor-pointer'
-                  : 'bg-theme-inner text-theme-muted border border-theme-subtle cursor-not-allowed opacity-60'
+          {/* Target Role Pill */}
+          <div className="pt-0.5">
+            <span
+              className={`inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl border text-xs font-semibold ${
+                isDark
+                  ? 'bg-[#151F34] border-[#24314A] text-slate-200'
+                  : 'bg-[#EEF3FE] border-[#DCE7FD] text-[#10204A]'
               }`}
             >
-              <Sparkles className="w-4 h-4" />
-              <span>Run Full ATS Analysis</span>
-            </button>
+              <Code className={`w-3.5 h-3.5 ${isDark ? 'text-cyan-400' : 'text-[#2F6FE0]'}`} />
+              <span>Target Role: {targetRole}</span>
+            </span>
+          </div>
+        </div>
+
+        {/* 2-Column Layout matching reference screenshots */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* LEFT CARD: Upload Resume Dropzone + CTA */}
+          <div className={`lg:col-span-7 rounded-2xl border p-5 sm:p-7 flex flex-col justify-between gap-5 ${cardSurface}`}>
+            <div
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              className={`flex-1 min-h-[230px] border-2 border-dashed rounded-2xl p-6 sm:p-8 flex flex-col items-center justify-center text-center transition cursor-pointer ${
+                isDragging
+                  ? 'border-[#2F6FE0] bg-[#2F6FE0]/5'
+                  : isDark
+                  ? 'border-slate-700/80 hover:border-[#2F6FE0]/60 bg-[#0a0d14]/40'
+                  : 'border-slate-200 hover:border-[#2F6FE0]/50 bg-slate-50/50'
+              }`}
+            >
+              <div
+                className={`w-12 h-12 rounded-xl border flex items-center justify-center mb-3.5 ${
+                  isDark
+                    ? 'bg-blue-500/15 border-blue-500/25 text-blue-400'
+                    : 'bg-blue-50 border-blue-200/80 text-[#2F6FE0]'
+                }`}
+              >
+                <Upload className="w-5 h-5" />
+              </div>
+
+              {selectedFile ? (
+                <div className="space-y-3 w-full max-w-sm" onClick={(e) => e.stopPropagation()}>
+                  <div className={`flex items-center justify-between p-3.5 rounded-xl border text-left ${innerSurface}`}>
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-9 h-9 rounded-lg bg-[#2F6FE0]/15 flex items-center justify-center text-[#2F6FE0] shrink-0">
+                        <FileText className="w-4 h-4" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className={`text-xs font-bold truncate ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                          {selectedFile.name}
+                        </div>
+                        <div className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                          {(selectedFile.size / 1024).toFixed(1)} KB • Ready for analysis
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFile(null)}
+                      aria-label="Remove selected file"
+                      className={`p-1 rounded-lg transition cursor-pointer ${
+                        isDark ? 'text-slate-400 hover:text-white hover:bg-slate-800' : 'text-slate-400 hover:text-slate-700 hover:bg-slate-200'
+                      }`}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${secondaryBtn}`}
+                  >
+                    <FolderOpen className="w-3.5 h-3.5" />
+                    <span>Choose Different File</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div>
+                    <h2 className={`text-base font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                      Upload your resume
+                    </h2>
+                    <p className={`text-xs mt-1 ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                      Supports PDF or DOCX format
+                    </p>
+                  </div>
+
+                  {status?.has_resume && (
+                    <div
+                      className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full border text-[11px] font-medium ${
+                        isDark
+                          ? 'bg-emerald-500/10 border-emerald-500/25 text-emerald-300'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                      }`}
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>Profile resume ready — or browse to replace</span>
+                    </div>
+                  )}
+
+                  <div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        fileInputRef.current?.click();
+                      }}
+                      className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                        isDark
+                          ? 'bg-[#151F34] hover:bg-[#1C2942] border-[#2F6FE0]/40 text-slate-100'
+                          : 'bg-white hover:bg-slate-50 border-[#2F6FE0]/30 text-[#10204A] shadow-2xs'
+                      }`}
+                    >
+                      <FolderOpen className={`w-3.5 h-3.5 ${isDark ? 'text-blue-400' : 'text-[#2F6FE0]'}`} />
+                      <span>Browse File</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {error && (
+              <div className="p-3 bg-rose-500/10 border border-rose-500/25 text-rose-500 rounded-xl text-xs text-center">
+                {error}
+              </div>
+            )}
+
+            <div className="flex justify-center">
+              <button
+                type="button"
+                onClick={handleRunAnalysis}
+                disabled={!canAnalyze}
+                className={`w-full sm:w-auto sm:min-w-[260px] px-7 py-3 font-semibold rounded-xl transition inline-flex items-center justify-center gap-2 text-xs sm:text-sm ${
+                  canAnalyze
+                    ? `${primaryGradientBtn} cursor-pointer`
+                    : isDark
+                    ? 'bg-slate-800/70 text-slate-500 border border-slate-800 cursor-not-allowed'
+                    : 'bg-slate-100 text-slate-400 border border-slate-200 cursor-not-allowed'
+                }`}
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>Run Full ATS Analysis</span>
+              </button>
+            </div>
+          </div>
+
+          {/* RIGHT CARD: What the analysis covers? */}
+          <div className={`lg:col-span-5 rounded-2xl border p-5 sm:p-7 flex flex-col justify-between gap-5 ${cardSurface}`}>
+            <div className="space-y-5">
+              <h2 className={`text-base sm:text-lg font-bold tracking-tight ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                What the analysis covers?
+              </h2>
+
+              <div className="space-y-5">
+                {analysisCovers.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <div key={item.title} className="flex items-start gap-3.5">
+                      <div className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 mt-0.5 ${item.iconBox}`}>
+                        <Icon className="w-4 h-4" />
+                      </div>
+                      <div className="space-y-1 min-w-0">
+                        <h3 className={`text-sm font-bold ${isDark ? 'text-white' : 'text-slate-900'}`}>
+                          {item.title}
+                        </h3>
+                        <p className={`text-xs leading-relaxed ${isDark ? 'text-slate-400' : 'text-slate-600'}`}>
+                          {item.description}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {report && (
+              <div className={`pt-4 border-t ${isDark ? 'border-slate-800' : 'border-slate-100'}`}>
+                <button
+                  type="button"
+                  onClick={() => setState('success')}
+                  className={`w-full py-2.5 px-4 rounded-xl border text-xs font-semibold transition inline-flex items-center justify-center gap-2 cursor-pointer ${secondaryBtn}`}
+                >
+                  <span>Back to Latest Analysis Report</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -331,8 +547,8 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
 
   if (state === 'analyzing') {
     return (
-      <div className="max-w-2xl mx-auto py-24 px-4 text-center space-y-4">
-        <div className="animate-spin w-10 h-10 border-3 border-[#2F6FE0] border-t-transparent rounded-full mx-auto" />
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-24 text-center space-y-4">
+        <div className="animate-spin w-10 h-10 border-2 border-[#2F6FE0] border-t-transparent rounded-full mx-auto" />
         <div>
           <h3 className="text-lg font-bold text-theme-primary">Analyzing candidate resume…</h3>
           <p className="text-theme-secondary text-xs sm:text-sm mt-1">
@@ -345,8 +561,8 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
 
   if (state === 'error') {
     return (
-      <div className="max-w-2xl mx-auto py-16 px-4">
-        <div className="bg-theme-surface border border-rose-500/30 rounded-[16px] p-8 text-center space-y-4 shadow-2xs">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
+        <div className={`max-w-2xl mx-auto border border-rose-500/30 rounded-2xl p-8 text-center space-y-4 ${cardSurface}`}>
           <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center mx-auto text-rose-500">
             <XCircle className="w-6 h-6" />
           </div>
@@ -356,7 +572,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
           </div>
           <button
             onClick={handleRetry}
-            className="px-4 py-2 bg-theme-inner hover:bg-theme-elevated text-theme-primary border border-theme-subtle text-xs font-semibold rounded-xl transition inline-flex items-center space-x-1.5 cursor-pointer"
+            className={`px-4 py-2 border text-xs font-semibold rounded-xl transition inline-flex items-center space-x-1.5 cursor-pointer ${secondaryBtn}`}
           >
             <RotateCw className="w-3.5 h-3.5" />
             <span>Retry Analysis</span>
@@ -413,7 +629,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
   const displayedMissing = expandedMissing ? missing : missing.slice(0, 8);
 
   return (
-    <div className="max-w-[1240px] mx-auto space-y-4 sm:space-y-5 pb-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       {/* Hidden file input for Upload New Resume */}
       <input
         type="file"
@@ -436,7 +652,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
         <button
           type="button"
           onClick={() => fileInputRef.current?.click()}
-          className="self-start sm:self-auto px-3.5 py-1.5 bg-theme-surface hover:bg-theme-elevated text-theme-primary border border-theme-subtle rounded-xl text-xs font-semibold transition flex items-center space-x-2 shadow-2xs cursor-pointer"
+          className={`self-start sm:self-auto px-3.5 py-1.5 border rounded-xl text-xs font-semibold transition flex items-center space-x-2 cursor-pointer ${secondaryBtn}`}
         >
           <Upload className="w-3.5 h-3.5 text-theme-muted" />
           <span>Upload New Resume</span>
@@ -865,7 +1081,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
                       <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
                       <span>{skillName}</span>
                       <span
-                        className={`text-[9px] font-bold px-1.5 py-0.2 rounded uppercase ${
+                        className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${
                           priority === 'High'
                             ? 'bg-rose-500/20 text-rose-700 dark:text-rose-200 border border-rose-500/30'
                             : priority === 'Low'
@@ -926,7 +1142,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
 
       {/* 5b. Needs Improvement / Under-represented Skills Section */}
       {underrepresented.length > 0 && (
-        <div className="bg-theme-surface border border-amber-500/25 rounded-[16px] p-4.5 sm:p-5 shadow-2xs space-y-2.5">
+        <div className="bg-theme-surface border border-amber-500/25 rounded-[16px] p-4 sm:p-5 shadow-2xs space-y-2.5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
             <div className="flex items-center space-x-2">
               <AlertCircle className="w-4 h-4 text-amber-500" />
@@ -1077,7 +1293,12 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
       {/* 7. View JD Modal */}
       {/* ------------------------------------------------------------------- */}
       {showJdModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowJdModal(false);
+          }}
+          className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+        >
           <div className="bg-theme-surface border border-theme-subtle rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-xl animate-in fade-in zoom-in duration-150">
             {/* Modal Header */}
             <div className="p-5 border-b border-theme-subtle flex items-center justify-between">

@@ -305,8 +305,8 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
     const hasJd = Boolean(profile?.job_description && profile.job_description.trim().length > 15);
 
     return (
-      <div className={`max-w-3xl mx-auto rounded-2xl border shadow-xl p-6 sm:p-8 space-y-6 transition-colors duration-200 ${
-        isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
+      <div className={`max-w-4xl mx-auto rounded-2xl border shadow-xs p-5 sm:p-7 space-y-5 transition-colors duration-200 ${
+        isDark ? 'bg-[#111625]/90 border-slate-800/90 text-slate-100' : 'bg-white border-slate-200 text-slate-900'
       }`}>
         {/* Header */}
         <div className="flex items-center justify-between border-b pb-5 border-slate-200 dark:border-slate-700/50">
@@ -341,19 +341,19 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         )}
 
         {/* Mode Selector Tabs */}
-        <div className="grid grid-cols-2 gap-3 p-1 bg-slate-100 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-xl">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-1.5 bg-slate-100 dark:bg-[#0a0d14]/80 border border-slate-200 dark:border-slate-800 rounded-xl">
           <button
             type="button"
             onClick={() => setTestMode('jd_assessment')}
             className={`py-2.5 px-4 rounded-lg text-xs font-bold transition flex items-center justify-center gap-2 ${
               testMode === 'jd_assessment'
-                ? 'bg-gradient-to-r from-cyan-500 to-indigo-600 text-white shadow-sm'
+                ? 'bg-gradient-to-r from-[#2F6FE0] to-[#4F46E5] text-white shadow-sm'
                 : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
             }`}
           >
             <Sparkles className="w-3.5 h-3.5" />
             <span>JD-Tailored Timed Exam</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded bg-black/30 text-cyan-200 font-mono">Recommended</span>
+            <span className="text-[10px] px-1.5 py-0.5 rounded bg-black/30 text-cyan-200 font-mono">Recommended</span>
           </button>
 
           <button
@@ -484,7 +484,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
         )}
 
         {/* Action Controls */}
-        <div className="pt-5 border-t border-slate-200 dark:border-slate-700/50 flex items-center justify-between">
+        <div className="pt-5 border-t border-slate-200 dark:border-slate-800 flex flex-col-reverse sm:flex-row sm:items-center justify-between gap-3">
           <div className="text-[11px] text-slate-500 flex items-center gap-1.5 font-mono">
             <Clock className="w-3.5 h-3.5" />
             <span>Server Deadline Enforced</span>
@@ -693,7 +693,7 @@ export default function AptitudeQuiz({ sessionId, onBackToBank, onQuizCompleted 
   const isTimeWarning = remainingSeconds <= 180 && remainingSeconds > 60;
 
   return (
-    <div className="space-y-4 max-w-5xl mx-auto">
+    <div className="space-y-4 max-w-6xl mx-auto pb-6">
       {/* Top Test Header with Clock & Progress */}
       <div className={`p-4 sm:p-5 rounded-2xl border shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors duration-200 ${
         isDark ? 'bg-[#0d111d] border-slate-800 text-slate-100' : 'bg-white border-slate-200 text-slate-900'

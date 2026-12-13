@@ -123,24 +123,24 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 pb-6">
       {/* Top Action & Banner Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 p-6 rounded-2xl shadow-sm dark:shadow-lg">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white dark:bg-[#111625]/90 border border-slate-200 dark:border-slate-800/90 p-5 sm:p-6 rounded-2xl shadow-xs">
         <div>
           <div className="flex items-center space-x-2">
             <span className="text-2xl">📚</span>
-            <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Aptitude Preparation</h1>
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">Aptitude Preparation</h1>
           </div>
-          <p className="text-slate-600 dark:text-slate-400 text-sm mt-1">
+          <p className="text-slate-600 dark:text-slate-400 text-xs sm:text-sm mt-1">
             Browse, filter, and practice curated placement questions, and view your Aptitude Report to track your performance.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           {onViewReport && (
             <button
               onClick={onViewReport}
-              className="flex-1 sm:flex-none px-8 py-2.5 bg-gradient-to-r from-cyan-500 via-indigo-600 to-purple-600 hover:from-cyan-400 hover:via-indigo-500 hover:to-purple-500 text-white text-sm font-bold rounded-xl shadow-lg shadow-cyan-500/20 transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50"
+              className="px-5 py-2.5 bg-gradient-to-r from-[#2F6FE0] to-[#4F46E5] hover:from-[#3B7BF0] hover:to-[#6366F1] text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm shadow-indigo-500/20 transition duration-200 flex items-center justify-center gap-2 disabled:opacity-50 cursor-pointer"
             >
               <span>📊 View Aptitude Report</span>
             </button>
@@ -148,7 +148,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
           {onStartQuiz && (
             <button
               onClick={onStartQuiz}
-              className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-sm font-bold rounded-xl transition shadow-lg flex items-center justify-center space-x-2 shrink-0"
+              className="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs sm:text-sm font-semibold rounded-xl transition shadow-sm flex items-center justify-center space-x-2 shrink-0 cursor-pointer"
             >
               <span>🚀 Start Interactive Quiz</span>
             </button>
@@ -157,7 +157,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
       </div>
 
       {/* Filter Toolbar */}
-      <form onSubmit={handleApplyFilters} className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-4 rounded-xl space-y-4 shadow-sm dark:shadow-none">
+      <form onSubmit={handleApplyFilters} className="bg-white dark:bg-[#111625]/90 border border-slate-200 dark:border-slate-800/90 p-4 sm:p-5 rounded-2xl space-y-4 shadow-xs">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {/* Category Selector */}
           <div>
@@ -268,7 +268,7 @@ export default function QuestionBank({ onStartQuiz, onViewReport }) {
               return (
                 <div
                   key={q.id}
-                  className="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-5 shadow-sm dark:shadow-md space-y-4 hover:border-slate-300 dark:hover:border-slate-600 transition"
+                  className="bg-white dark:bg-[#111625]/90 border border-slate-200 dark:border-slate-800/90 rounded-2xl p-5 shadow-xs space-y-4 hover:border-slate-300 dark:hover:border-slate-700 transition"
                 >
                   {/* Top Metadata Badges */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-700/60 pb-3">

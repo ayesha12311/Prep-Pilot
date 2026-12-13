@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { useDashboard, useResult } from '../../hooks/useDashboard';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Award, BrainCircuit, FileText, Mic } from 'lucide-react';
@@ -7,8 +7,10 @@ import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import InterviewOverview from './InterviewOverview';
 
-const button = 'inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500';
-const secondary = 'inline-flex items-center justify-center rounded-xl border border-indigo-400/50 px-4 py-2 text-sm font-semibold hover:bg-indigo-400/10';
+const button =
+  'inline-flex items-center justify-center rounded-xl bg-gradient-to-r from-[#2F6FE0] to-[#4F46E5] hover:from-[#3B7BF0] hover:to-[#6366F1] px-4 py-2 text-sm font-semibold text-white shadow-sm shadow-indigo-500/20 transition';
+const secondary =
+  'inline-flex items-center justify-center rounded-xl border border-indigo-400/50 px-4 py-2 text-sm font-semibold hover:bg-indigo-400/10 transition';
 const percent = value => Number.isFinite(value) ? `${value}%` : null;
 const outOfTen = value => Number.isFinite(value) ? `${value} / 10` : null;
 
@@ -65,13 +67,13 @@ export default function UnifiedDashboard({
     ['Mock Interview', interviewLabel, Mic, 'text-purple-500'],
     ['Overall Readiness', dashboard.readiness, Award, 'text-emerald-500'],
   ];
-  const panel = `rounded-2xl border p-5 shadow-sm space-y-4 ${isDark
-    ? 'bg-[#111625]/90 border-slate-800 text-slate-100'
+  const panel = `rounded-2xl border p-5 shadow-xs space-y-4 transition ${isDark
+    ? 'bg-[#111625]/90 border-slate-800/90 text-slate-100'
     : 'bg-white border-slate-200 text-slate-900'}`;
   const heading = 'text-lg font-bold';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8 space-y-6">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
       <header className={`${panel} bg-gradient-to-br from-indigo-500/10 to-cyan-500/5`}>
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
