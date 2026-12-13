@@ -1,17 +1,16 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useDashboard } from '../../hooks/useDashboard';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
-import { VIEW_PATHS, pathToView } from '../../constants/routes';
+import { VIEW_PATHS, pathToView, reportBackPath } from '../../constants/routes';
 import {
   LayoutDashboard,
   UserCheck,
   FileText,
   BrainCircuit,
-  BarChart3,
   Mic,
   Briefcase,
-  Settings,
   Search,
   Sparkles,
   Bell,
@@ -20,41 +19,90 @@ import {
   Menu,
   X,
   Zap,
-  ShieldCheck,
-  CheckCircle2,
   LogOut,
 } from 'lucide-react';
+
+function HeaderDropdown({ label, icon: Icon, buttonClass, open, toggle, close, children }) {
+  const { isDark } = useTheme();
+  const anchor = useRef(null);
+  const trigger = useRef(null);
+  const panel = useRef(null);
+
+  // Keep the right edge anchored unless the panel would cross the viewport gutter.
+  useLayoutEffect(() => {
+    if (!open) return;
+    function position() {
+      const right = anchor.current.getBoundingClientRect().right;
+      const shift = Math.max(0, panel.current.offsetWidth + 8 - right);
+      panel.current.style.right = `-${shift}px`;
+    }
+    position();
+    window.addEventListener('resize', position);
+    return () => window.removeEventListener('resize', position);
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function outside(event) {
+      if (!anchor.current.contains(event.target)) close();
+    }
+    function escape(event) {
+      if (event.key === 'Escape') {
+        close();
+        trigger.current.focus();
+      }
+    }
+    document.addEventListener('click', outside, true);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('click', outside, true);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [open, close]);
+
+  return (
+    <div className="relative" ref={anchor}>
+      <button ref={trigger} aria-label={label} aria-expanded={open} onClick={toggle} className={buttonClass}>
+        <Icon className="w-4 h-4" />
+        {Icon === Sparkles && <span className="hidden md:inline">{label}</span>}
+      </button>
+      {open && (
+        <section ref={panel} aria-label={label}
+          className={`absolute top-full right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border p-4 shadow-xl text-xs space-y-3 ${
+            isDark ? 'bg-[#111625] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+          }`}>
+          <div className="flex items-center justify-between">
+            <h2 className="font-bold text-sm">{label}</h2>
+            <button aria-label={`Close ${label}`} onClick={() => { close(); trigger.current.focus(); }}>
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          {children}
+        </section>
+      )}
+    </div>
+  );
+}
 
 export default function AppLayout() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { user, logout } = useAuth();
-  const { theme, isDark, toggleTheme } = useTheme();
+  const { user, logout, sessionId } = useAuth();
+  const dashboard = useDashboard(sessionId, location.key);
+  const { isDark, toggleTheme } = useTheme();
 
-  const view = pathToView(location.pathname);
+  const isReport = /^\/interview\/report(?:\/|$)/.test(location.pathname);
+  const view = pathToView(isReport ? reportBackPath(location) : location.pathname);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [aiAssistantOpen, setAiAssistantOpen] = useState(false);
-  const [notificationsOpen, setNotificationsOpen] = useState(false);
-  const [candidateName, setCandidateName] = useState(user?.full_name || 'Alex Morgan');
-
-  // Sync candidate name from user or localStorage
-  useEffect(() => {
-    if (user?.full_name) {
-      setCandidateName(user.full_name);
-      return;
-    }
-    try {
-      const saved = localStorage.getItem('preppilot_candidate_profile');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.fullName) setCandidateName(parsed.fullName);
-      }
-    } catch (e) {}
-  }, [user, location.pathname]);
+  const [openPanel, setOpenPanel] = useState(null);
+  const closePanel = React.useCallback(() => setOpenPanel(null), []);
+  useEffect(closePanel, [location, closePanel]);
+  const candidateName = user?.full_name?.trim() || 'User';
 
   const handleNav = (targetView, sectionId = null) => {
     const targetPath = VIEW_PATHS[targetView] || (targetView.startsWith('/') ? targetView : VIEW_PATHS.dashboard);
+    closePanel();
     navigate(targetPath);
     setSidebarOpen(false);
     if (sectionId) {
@@ -139,6 +187,7 @@ export default function AppLayout() {
               {/* Dashboard */}
               <button
                 onClick={() => handleNav('dashboard')}
+                aria-current={view === 'dashboard' ? 'page' : undefined}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
                   view === 'dashboard'
                     ? isDark
@@ -268,7 +317,6 @@ export default function AppLayout() {
                   }`} />
                   <span>Mock Interview</span>
                 </div>
-                <span className={`text-[10px] font-bold ${isDark ? 'text-purple-400' : 'text-purple-600'}`}>AI Active</span>
               </button>
 
               {/* Career Roadmap */}
@@ -299,14 +347,19 @@ export default function AppLayout() {
                 <span className="flex items-center gap-1.5">
                   <Zap className="w-3.5 h-3.5 text-cyan-400" /> Placement Readiness
                 </span>
-                <span className="font-mono text-cyan-400 font-bold">78%</span>
+                {dashboard.score != null && (
+                  <span className="font-mono text-cyan-400 font-bold">{dashboard.readiness}</span>
+                )}
               </div>
-              <div className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
-                <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-1.5 rounded-full" style={{ width: '78%' }}></div>
-              </div>
-              <p className="text-[10px] text-slate-500 mt-2">
-                Complete Aptitude practice to reach 85% benchmark
-              </p>
+              {dashboard.score == null ? (
+                <p className="text-xs">{dashboard.readiness}</p>
+              ) : (
+                <div role="progressbar" aria-label="Placement Readiness" aria-valuenow={dashboard.score}
+                  className="w-full bg-slate-800 rounded-full h-1.5 overflow-hidden">
+                  <div className="bg-gradient-to-r from-cyan-500 to-indigo-500 h-1.5 rounded-full"
+                    style={{ width: dashboard.readiness }} />
+                </div>
+              )}
             </div>
           </div>
         </aside>
@@ -331,7 +384,7 @@ export default function AppLayout() {
             }`}
           >
             {/* Left: Mobile hamburger & search */}
-            <div className="flex items-center gap-4 flex-1">
+            <div className="flex items-center gap-4 flex-1 min-w-0">
               <button
                 onClick={() => setSidebarOpen(true)}
                 className={`lg:hidden p-2 rounded-xl border transition ${
@@ -362,28 +415,39 @@ export default function AppLayout() {
             </div>
 
             {/* Right: Actions, AI Copilot, Theme toggle, Profile, Logout */}
-            <div className="flex items-center gap-2.5 sm:gap-3">
-              {/* AI Copilot shortcut button */}
-              <button
-                onClick={() => setAiAssistantOpen(!aiAssistantOpen)}
-                className="hidden md:flex items-center gap-2 px-3 py-1.5 rounded-xl bg-gradient-to-r from-cyan-500/10 to-indigo-500/10 hover:from-cyan-500/20 hover:to-indigo-500/20 border border-cyan-500/30 text-cyan-400 text-xs font-semibold shadow-xs transition"
+            <div className="flex items-center gap-1 sm:gap-3">
+              <HeaderDropdown
+                label="AI Copilot"
+                icon={Sparkles}
+                open={openPanel === 'copilot'}
+                toggle={() => setOpenPanel(openPanel === 'copilot' ? null : 'copilot')}
+                close={closePanel}
+                buttonClass="flex items-center gap-2 p-2 md:px-3 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/30 text-cyan-500 text-xs font-semibold"
               >
-                <Sparkles className="w-3.5 h-3.5 text-cyan-400" />
-                <span>AI Copilot</span>
-              </button>
-
-              {/* Notifications */}
-              <button
-                onClick={() => setNotificationsOpen(!notificationsOpen)}
-                className={`p-2 rounded-xl border relative transition ${
+                <p>Not available yet</p>
+                <div className="flex flex-wrap gap-2">
+                  <button onClick={() => handleNav('resume')} className="px-3 py-2 bg-cyan-700 hover:bg-cyan-600 text-white rounded-lg font-semibold">
+                    Open Resume Analysis
+                  </button>
+                  <button onClick={() => handleNav('setup')} className="px-3 py-2 rounded-lg bg-slate-400/10 hover:bg-slate-400/20">
+                    Edit Profile &amp; JD
+                  </button>
+                </div>
+              </HeaderDropdown>
+              <HeaderDropdown
+                label="Notifications"
+                icon={Bell}
+                open={openPanel === 'notifications'}
+                toggle={() => setOpenPanel(openPanel === 'notifications' ? null : 'notifications')}
+                close={closePanel}
+                buttonClass={`p-2 rounded-xl border transition ${
                   isDark
                     ? 'border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-white'
                     : 'border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Bell className="w-4 h-4" />
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-cyan-500 shadow-sm shadow-cyan-500"></span>
-              </button>
+                <p>No notifications yet</p>
+              </HeaderDropdown>
 
               {/* Theme Toggle Button */}
               <button
@@ -410,12 +474,12 @@ export default function AppLayout() {
                 }`}
               >
                 <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-purple-600 to-indigo-600 flex items-center justify-center text-white font-bold text-xs shadow">
-                  {candidateName ? candidateName.charAt(0) : 'U'}
+                  {candidateName.charAt(0)}
                 </div>
                 <span className={`text-xs font-semibold hidden md:inline truncate max-w-[90px] ${
                   isDark ? 'text-slate-200' : 'text-slate-800'
                 }`}>
-                  {candidateName.split(' ')[0]}
+                  {candidateName}
                 </span>
               </button>
 
@@ -435,118 +499,9 @@ export default function AppLayout() {
             </div>
           </header>
 
-          {/* AI Assistant Flyout Modal / Drawer */}
-          {aiAssistantOpen && (
-            <div
-              className={`mx-4 mt-4 p-4 rounded-2xl border shadow-2xl text-xs space-y-2 relative transition ${
-                isDark
-                  ? 'bg-[#111625] border-cyan-500/40 text-slate-300'
-                  : 'bg-white border-cyan-200 text-slate-700'
-              }`}
-            >
-              <div className="flex justify-between items-center text-cyan-500 font-bold">
-                <span className="flex items-center gap-1.5">
-                  <Sparkles className="w-4 h-4" /> Prep-Pilot AI Assistant Online
-                </span>
-                <button
-                  onClick={() => setAiAssistantOpen(false)}
-                  className={isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <p className={isDark ? 'text-slate-300' : 'text-slate-600'}>
-                &ldquo;Hello {candidateName}! Your profile is aligned with Software Engineer roles. I recommend running the Resume Analysis to verify your system design keywords against the latest Job Description.&rdquo;
-              </p>
-              <div className="pt-2 flex gap-2">
-                <button
-                  onClick={() => {
-                    setAiAssistantOpen(false);
-                    handleNav('resume');
-                  }}
-                  className="px-3 py-1 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-semibold"
-                >
-                  Open Resume Analysis
-                </button>
-                <button
-                  onClick={() => {
-                    setAiAssistantOpen(false);
-                    handleNav('setup');
-                  }}
-                  className={`px-3 py-1 rounded-lg text-xs transition ${
-                    isDark
-                      ? 'bg-slate-800 hover:bg-slate-700 text-slate-300'
-                      : 'bg-slate-100 hover:bg-slate-200 text-slate-700'
-                  }`}
-                >
-                  Edit Profile & JD
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Notifications Dropdown Modal */}
-          {notificationsOpen && (
-            <div
-              className={`mx-4 mt-4 p-4 rounded-2xl border shadow-2xl text-xs space-y-3 relative transition ${
-                isDark
-                  ? 'bg-[#111625] border-slate-800 text-slate-300'
-                  : 'bg-white border-slate-200 text-slate-700'
-              }`}
-            >
-              <div
-                className={`flex justify-between items-center font-bold border-b pb-2 ${
-                  isDark ? 'text-slate-200 border-slate-800' : 'text-slate-900 border-slate-200'
-                }`}
-              >
-                <span className="flex items-center gap-1.5">
-                  <Bell className="w-4 h-4 text-cyan-500" /> Recent Placement Alerts
-                </span>
-                <button
-                  onClick={() => setNotificationsOpen(false)}
-                  className={isDark ? 'text-slate-400 hover:text-white' : 'text-slate-500 hover:text-slate-900'}
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="space-y-2">
-                <div
-                  onClick={() => {
-                    setNotificationsOpen(false);
-                    handleNav('resume');
-                  }}
-                  className={`p-2 rounded-lg flex items-start gap-2 cursor-pointer transition ${
-                    isDark ? 'bg-[#0a0d14] hover:bg-slate-800/50' : 'bg-slate-50 hover:bg-slate-100'
-                  }`}
-                >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-                  <div>
-                    <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>Resume ATS Scanned</div>
-                    <div className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Achieved 88% alignment against target JD. Click to view studio report.
-                    </div>
-                  </div>
-                </div>
-                <div
-                  className={`p-2 rounded-lg flex items-start gap-2 ${
-                    isDark ? 'bg-[#0a0d14]' : 'bg-slate-50'
-                  }`}
-                >
-                  <Sparkles className="w-4 h-4 text-cyan-500 shrink-0 mt-0.5" />
-                  <div>
-                    <div className={`font-semibold ${isDark ? 'text-white' : 'text-slate-900'}`}>AI Suggestion Ready</div>
-                    <div className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                      Verbal reasoning practice recommended before interview.
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Main Content Area */}
           <main className="flex-1 pb-16">
-            <Outlet context={{ handleNav }} />
+            <Outlet context={{ handleNav, dashboard }} />
           </main>
 
           {/* Modern Footer */}
@@ -576,10 +531,6 @@ export default function AppLayout() {
               <button onClick={() => handleNav('setup')} className="hover:text-cyan-500 transition">
                 Profile Setup
               </button>
-              <span>•</span>
-              <span className="text-emerald-500 flex items-center gap-1 font-mono text-[11px]">
-                <ShieldCheck className="w-3.5 h-3.5" /> Systems Operational
-              </span>
             </div>
           </footer>
 

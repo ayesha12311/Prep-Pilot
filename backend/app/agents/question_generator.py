@@ -1,15 +1,12 @@
 """Generate interview questions from the role, job description, and optional resume."""
 
 import json
-import os
 import re
 from typing import Annotated, Any
 
-from dotenv import dotenv_values
 from pydantic import Field, RootModel, StringConstraints, ValidationError
 
 from app.agents.contracts import QuestionItemSchema, QuestionTypeEnum
-from app.core.config import settings
 from app.services import llm_service
 
 
@@ -111,23 +108,7 @@ def generate_questions(
             context["resume"] = sanitized
 
     prompt = json.dumps(context, ensure_ascii=False)
-    # The shared key belongs to Gemini only when it is the configured provider.
-    if (settings.LLM_PROVIDER or "gemini").strip().lower() == "gemini":
-        try:
-            return _request_questions(prompt, "gemini", "gemini-3.1-flash-lite", settings.LLM_API_KEY)
-        except llm_service.LLMError:
-            pass
-
-    key = os.getenv("GROQ_API_KEY")
-    if key is None:
-        key = dotenv_values(".env").get("GROQ_API_KEY")
-    return _request_questions(prompt, "groq", "openai/gpt-oss-20b", key or "")
-
-
-def _request_questions(prompt: str, provider: str, model: str, key: str) -> list[dict]:
-    raw = llm_service.generate_json(
-        prompt, system=_SYSTEM, provider=provider, model=model, api_key=key, timeout=8,
-    )
+    raw = llm_service.generate_json(prompt, system=_SYSTEM)
     if isinstance(raw, dict):
         raw = raw.get("questions")
     try:

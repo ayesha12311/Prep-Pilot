@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     PREP_PILOT_WHISPER_MODEL: str = "tiny"
     PREP_PILOT_PRELOAD_WHISPER: bool = True
 
+    # Module 3 AI Interview dialogue & budget settings
+    INTERVIEW_MAX_FOLLOWUPS_PER_QUESTION: int = 2
+    INTERVIEW_MAX_TOTAL_TURNS: int = 20
+    INTERVIEW_TIME_BUDGET_SECONDS: int = 1800
+    INTERVIEW_EVALUATOR_TIMEOUT_SECONDS: float = 15.0
+
     # --- LLM layer (aptitude question generation, explanations, etc.) ---
     # LLM_PROVIDER: gemini | groq | openrouter | ollama
     LLM_PROVIDER: str = "gemini"

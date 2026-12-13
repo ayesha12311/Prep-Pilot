@@ -41,6 +41,14 @@ beforeEach(() => {
     speak: vi.fn(value => { utterance = value; }),
     cancel: vi.fn(),
   });
+  vi.spyOn(api, 'getAIInterviewTiming').mockResolvedValue({
+    interview_id: 7,
+    status: 'in_progress',
+    time_budget_seconds: 1800,
+    elapsed_seconds: 0,
+    remaining_time_seconds: 1800,
+    is_expired: false,
+  });
 });
 
 afterEach(() => {
@@ -111,6 +119,29 @@ it('locks the mic through autoplay retry and sends the real transcript with the 
   }));
   expect(api.transcribeInterviewAudio).toHaveBeenCalledWith(42, 7, expect.any(Blob));
   expect(track.stop).toHaveBeenCalled();
+});
+
+it('submits a typed follow-up with its original question and probe type', async () => {
+  vi.spyOn(api, 'getAIInterviewQuestions').mockResolvedValue([{ id: 31, question_text: 'Why?' }]);
+  const send = vi.fn()
+    .mockResolvedValueOnce({ ok: true, json: async () => ({
+      action: 'follow_up', spoken_text: 'What happened next?', probe_type: 'clarify',
+    }) })
+    .mockResolvedValueOnce({ ok: true, json: async () => ({ action: 'next' }) });
+  vi.stubGlobal('fetch', send);
+  render(<InterviewRoom sessionId={42} interviewId={7} />);
+  await screen.findByText('Why?');
+  for (const text of ['First answer', 'More detail']) {
+    act(() => utterance.onend());
+    fireEvent.change(await screen.findByRole('textbox'), { target: { value: text } });
+    fireEvent.click(screen.getByText('Submit answer'));
+    if (text === 'First answer') await screen.findByText('What happened next?', {}, { timeout: 2500 });
+  }
+  await waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(send.mock.calls[0][1].body.has('is_follow_up')).toBe(false);
+  expect(Object.fromEntries(send.mock.calls[1][1].body)).toEqual({
+    question_id: '31', answer_text: 'More detail', is_follow_up: 'true', probe_type: 'clarify',
+  });
 });
 
 it('requests camera separately and releases both tracks on leaving mid-answer', async () => {
@@ -472,7 +503,7 @@ it('keeps the snapshot when the camera stays on during transcription', async () 
 it('still sends the snapshot when the interview is ended during transcription', async () => {
   vi.spyOn(api, 'finishAIInterview').mockResolvedValue({ overall_score: 7 });
   const { submit, finishTranscription } = await submitWithPendingTranscription(33);
-  fireEvent.click(screen.getByRole('button', { name: /End Early/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'End Interview' }));
   fireEvent.click(screen.getByRole('button', { name: 'End interview' }));
   await finishTranscription();
   await waitFor(() => expect(submit).toHaveBeenCalledTimes(1));

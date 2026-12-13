@@ -12,7 +12,7 @@ class InterviewReport(Base):
     content_score = Column(Float, nullable=False, default=0.0)
     communication_score = Column(Float, nullable=False, default=0.0)
     delivery_score = Column(Float, nullable=False, default=0.0)
-    total_score = Column(Float, nullable=False, default=0.0)
+    total_score = Column(Float, nullable=True)
     feedback = Column(Text, nullable=True)
     suggestions = Column(JSON, nullable=True)           # List[str]
     completed_at = Column(DateTime, default=datetime.utcnow)

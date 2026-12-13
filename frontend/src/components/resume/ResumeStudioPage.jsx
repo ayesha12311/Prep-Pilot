@@ -18,6 +18,7 @@ import {
   GraduationCap,
   AlertCircle,
 } from 'lucide-react';
+import { useOutletContext } from 'react-router-dom';
 import { api } from '../../services/api';
 
 /**
@@ -38,7 +39,8 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
   const [state, setState] = useState('checking');
   const [report, setReport] = useState(null);
   const [status, setStatus] = useState(null);
-  const [dashboardData, setDashboardData] = useState(null);
+  const { dashboard } = useOutletContext();
+  const dashboardData = dashboard.data;
   const [selectedFile, setSelectedFile] = useState(null);
   const fileInputRef = useRef(null);
   const [error, setError] = useState('');
@@ -63,7 +65,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
     }
   };
 
-  // Load status, report, and dashboard metadata
+  // Load status and report
   const loadData = useCallback(async () => {
     if (sessionId == null) return; // auth still loading
     try {
@@ -78,15 +80,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
         // Status check fallback
       }
 
-      // 2. Try fetching dashboard data for profile JD/role
-      try {
-        const dash = await api.getDashboard(sessionId);
-        setDashboardData(dash);
-      } catch {
-        // dashboard fetch optional
-      }
-
-      // 3. Try fetching existing resume report
+      // 2. Try fetching existing resume report
       try {
         const reportRes = await api.getResumeReport(sessionId);
         setReport(reportRes);
@@ -117,6 +111,7 @@ export default function ResumeStudioPage({ sessionId, onGoToSetup, onNavigate })
       setError('');
       setReport(null);
       const r = await api.analyzeResume(sessionId, selectedFile);
+      dashboard.retry();
       setReport(r);
       setState('success');
     } catch (err) {

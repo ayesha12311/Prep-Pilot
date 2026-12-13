@@ -35,7 +35,20 @@ class InterviewStartResponse(BaseModel):
     camera_opt_in: bool
     status: InterviewStatusEnum
     questions_count: int
+    started_at: Optional[datetime] = None
+    time_budget_seconds: Optional[int] = None
+    remaining_time_seconds: Optional[float] = None
     message: str = "Interview session initialized successfully."
+
+
+class InterviewTimingResponse(BaseModel):
+    interview_id: int
+    status: InterviewStatusEnum
+    started_at: Optional[datetime] = None
+    time_budget_seconds: int
+    elapsed_seconds: float
+    remaining_time_seconds: float
+    is_expired: bool
 
 
 class QuestionResponse(BaseModel):
@@ -109,11 +122,18 @@ class InterviewReportResponse(BaseModel):
     content_score: Optional[float] = 0.0
     communication_score: Optional[float] = 0.0
     delivery_score: Optional[float] = 0.0
-    total_score: Optional[float] = 0.0
+    total_score: Optional[float] = None
     feedback: Optional[str] = ""
     suggestions: Optional[List[str]] = Field(default_factory=list)
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class InterviewAssessmentResponse(InterviewReportResponse):
+    candidate_name: Optional[str] = None
+    target_role: Optional[str] = None
+    started_at: Optional[datetime] = None
+    duration_seconds: Optional[int] = None
 
 
 # ============================================================================

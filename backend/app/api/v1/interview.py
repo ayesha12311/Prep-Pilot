@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, UploadFile, File, Form, status
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, BackgroundTasks, Depends, UploadFile, File, Form, status
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
+from contextlib import contextmanager
 from typing import List, Optional, Dict, Any
 from datetime import datetime
-import json
+import asyncio
 import logging
 import os
 import tempfile
@@ -16,16 +17,19 @@ from app.models.session import Session as CandidateSession
 from app.models.profile import CandidateProfile
 from app.models.interview import InterviewSession, InterviewQuestion, InterviewAnswer
 from app.models.interview_report import InterviewReport
+from app.services.interview_reports import report_response, select_attempt
 from app.models.interviewer_availability import InterviewerAvailability
 
 from app.schemas.interview import (
     InterviewStartRequest,
     InterviewStartResponse,
+    InterviewTimingResponse,
     QuestionResponse,
     TranscribeResponse,
     AnswerSubmitResponse,
     InterviewFinishResponse,
     InterviewReportResponse,
+    InterviewAssessmentResponse,
     InterviewReportCreate,
     SlotBookingRequest,
     APIErrorResponse,
@@ -33,14 +37,19 @@ from app.schemas.interview import (
 
 from app.agents import evaluate_content, evaluate_communication, evaluate_speech, evaluate_visual
 from app.agents.contracts import QuestionItemSchema
+from app.agents.dialogue_agent import decide_next
 from app.agents.question_generator import generate_questions
+from app.agents.report_agent import generate_report
+from app.services.interview_orchestrator import (
+    OrchestratorError,
+    compute_interview_timing,
+    interview_finish_lock,
+    process_interview_answer,
+    wait_for_interview_evaluations,
+)
 from app.services.stt_service import transcribe as transcribe_audio_file, STTError
 
-from app.agents.stubs import (
-    decide_next,
-    transcribe,
-    generate_report,
-)
+transcribe = transcribe_audio_file
 
 router = APIRouter(prefix="/interview", tags=["Interview Module"])
 logger = logging.getLogger(__name__)
@@ -55,6 +64,33 @@ def api_error(status_code: int, message: str, code: str) -> JSONResponse:
         status_code=status_code,
         content={"error": message, "code": code},
     )
+
+
+def _finished_interview_error() -> JSONResponse:
+    return api_error(
+        status.HTTP_409_CONFLICT,
+        "This interview has already finished. Start a new interview to continue.",
+        "INTERVIEW_FINISHED",
+    )
+
+
+@contextmanager
+def _temporary_audio(content: bytes):
+    """Close before processing so decoders can reopen the file on Windows."""
+    temp = tempfile.NamedTemporaryFile(mode="wb", suffix=".webm", prefix="prep_pilot_", delete=False)
+    path = temp.name
+    try:
+        with temp:
+            temp.write(content)
+        yield path
+    finally:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass  # Already removed.
+        except OSError:
+            # Exception details can include the user's local path.
+            logger.warning("Could not delete temporary interview audio file.")
 
 
 def _get_owned_candidate_session(session_id: int, user: User, db: Session) -> Optional[CandidateSession]:
@@ -142,6 +178,7 @@ def start_ai_interview(
         if existing_q_count > 0:
             existing_active.camera_opt_in = camera_opt_in
             db.commit()
+            timing = compute_interview_timing(existing_active)
             return InterviewStartResponse(
                 interview_id=existing_active.id,
                 session_id=session_id,
@@ -149,6 +186,9 @@ def start_ai_interview(
                 camera_opt_in=existing_active.camera_opt_in,
                 status=existing_active.status,
                 questions_count=existing_q_count,
+                started_at=timing["started_at"],
+                time_budget_seconds=timing["time_budget_seconds"],
+                remaining_time_seconds=timing["remaining_time_seconds"],
                 message="Resuming active interview session.",
             )
 
@@ -192,6 +232,7 @@ def start_ai_interview(
     interview.camera_opt_in = camera_opt_in
     interview.questions.extend(questions)
     db.commit()
+    timing = compute_interview_timing(interview)
 
     return InterviewStartResponse(
         interview_id=interview.id,
@@ -200,7 +241,49 @@ def start_ai_interview(
         camera_opt_in=interview.camera_opt_in,
         status=interview.status,
         questions_count=len(questions),
+        started_at=timing["started_at"],
+        time_budget_seconds=timing["time_budget_seconds"],
+        remaining_time_seconds=timing["remaining_time_seconds"],
         message="Interview session started and questions generated successfully.",
+    )
+
+
+# ============================================================================
+# MODULE 3 ENDPOINT A2: GET AUTHORITATIVE INTERVIEW TIMING
+# GET /api/v1/interview/ai/{interview_id}/timing
+# ============================================================================
+
+@router.get(
+    "/ai/{interview_id}/timing",
+    response_model=InterviewTimingResponse,
+    responses={404: {"model": APIErrorResponse}},
+)
+def get_interview_timing(
+    interview_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """
+    Returns authoritative server-computed remaining time based on InterviewSession.started_at.
+    """
+    interview = _get_owned_interview(interview_id, user, db)
+    if not interview or interview.mode != "ai":
+        return api_error(
+            status_code=status.HTTP_404_NOT_FOUND,
+            message=f"Interview with ID {interview_id} not found.",
+            code="INTERVIEW_NOT_FOUND",
+        )
+
+    timing = compute_interview_timing(interview)
+    finished = interview.status == "finished"
+    return InterviewTimingResponse(
+        interview_id=interview.id,
+        status=interview.status,
+        started_at=timing["started_at"],
+        time_budget_seconds=timing["time_budget_seconds"],
+        elapsed_seconds=timing["elapsed_seconds"],
+        remaining_time_seconds=0.0 if finished else timing["remaining_time_seconds"],
+        is_expired=finished or timing["is_expired"],
     )
 
 
@@ -212,7 +295,7 @@ def start_ai_interview(
 @router.get(
     "/ai/{interview_id}/questions",
     response_model=List[QuestionResponse],
-    responses={404: {"model": APIErrorResponse}},
+    responses={404: {"model": APIErrorResponse}, 409: {"model": APIErrorResponse}},
 )
 def get_interview_questions(
     interview_id: int,
@@ -229,6 +312,9 @@ def get_interview_questions(
             message=f"Interview with ID {interview_id} not found.",
             code="INTERVIEW_NOT_FOUND",
         )
+
+    if interview.status == "finished":
+        return _finished_interview_error()
 
     questions = (
         db.query(InterviewQuestion)
@@ -250,14 +336,14 @@ def get_interview_questions(
     response_model=InterviewFinishResponse,
     responses={404: {"model": APIErrorResponse}},
 )
-def finish_ai_interview(
+async def finish_ai_interview(
     interview_id: int,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Closes interview, retrieves answers/evaluator results, preserves follow-up
-    hierarchy, calls report agent stub, and saves final report. Idempotent.
+    Closes interview after waiting for any in-flight background evaluators,
+    preserves follow-up hierarchy, calls report agent, and saves final report. Idempotent.
     """
     interview = _get_owned_interview(interview_id, user, db)
     if not interview:
@@ -267,152 +353,158 @@ def finish_ai_interview(
             code="INTERVIEW_NOT_FOUND",
         )
 
-    existing_report = (
-        db.query(InterviewReport)
-        .filter(
-            (InterviewReport.interview_id == interview_id)
-            | ((InterviewReport.session_id == interview.session_id) & (InterviewReport.mode == "ai"))
-        )
-        .order_by(InterviewReport.completed_at.desc())
-        .first()
-    )
+    async with interview_finish_lock(interview_id):
+        await wait_for_interview_evaluations(interview_id)
+        db.expire_all()
 
-    if existing_report and existing_report.status == "finished":
+        interview = db.get(InterviewSession, interview_id) or interview
+        existing_report = (
+            db.query(InterviewReport)
+            .filter(InterviewReport.interview_id == interview_id)
+            .first()
+        )
+
+        if existing_report and existing_report.status == "finished":
+            if interview.status != "finished" or interview.ended_at is None:
+                interview.status = "finished"
+                interview.ended_at = interview.ended_at or datetime.utcnow()
+                db.commit()
+            return InterviewFinishResponse(
+                interview_id=interview.id,
+                session_id=interview.session_id,
+                status="finished",
+                report_id=existing_report.id,
+                overall_score=existing_report.overall_score,
+                message="Interview already finished. Retrieved existing report.",
+            )
+
         interview.status = "finished"
         interview.ended_at = interview.ended_at or datetime.utcnow()
+
+        questions = (
+            db.query(InterviewQuestion)
+            .filter(InterviewQuestion.interview_id == interview_id)
+            .order_by(InterviewQuestion.order_index.asc())
+            .all()
+        )
+
+        answers = (
+            db.query(InterviewAnswer)
+            .filter(InterviewAnswer.interview_id == interview_id)
+            .order_by(InterviewAnswer.id)
+            .all()
+        )
+
+        answers_by_question: Dict[int, List[InterviewAnswer]] = {}
+        for ans in answers:
+            answers_by_question.setdefault(ans.question_id, []).append(ans)
+
+        per_question_results = []
+        all_speech_scores = []
+        all_visual_scores = []
+
+        for q in questions:
+            q_answers = answers_by_question.get(q.id, [])
+            main_answer = next((a for a in reversed(q_answers) if not a.is_follow_up), None)
+            follow_ups = [
+                a for a in q_answers if a.is_follow_up and main_answer
+                and a.parent_answer_id in (None, main_answer.id)
+            ]
+
+            c_score = main_answer.content_score if main_answer else None
+            c_reasoning = main_answer.content_reasoning if main_answer else None
+            comm_score = main_answer.comm_score if main_answer else None
+            comm_notes = main_answer.comm_notes if main_answer else None
+            speech_json = main_answer.speech_json if main_answer else None
+            visual_json = main_answer.visual_json if (main_answer and interview.camera_opt_in) else None
+
+            if speech_json and "score" in speech_json:
+                all_speech_scores.append(speech_json["score"])
+            if visual_json and "score" in visual_json and interview.camera_opt_in:
+                all_visual_scores.append(visual_json["score"])
+
+            follow_up_list = []
+            for fu in follow_ups:
+                if fu.speech_json and "score" in fu.speech_json:
+                    all_speech_scores.append(fu.speech_json["score"])
+                if fu.visual_json and "score" in fu.visual_json and interview.camera_opt_in:
+                    all_visual_scores.append(fu.visual_json["score"])
+
+                follow_up_list.append({
+                    "answer_id": fu.id,
+                    "probe_type": fu.probe_type,
+                    "transcript": fu.transcript,
+                    "content_score": fu.content_score,
+                    "content_reasoning": fu.content_reasoning,
+                    "comm_score": fu.comm_score,
+                    "comm_notes": fu.comm_notes,
+                    "speech_metrics": fu.speech_json,
+                    "visual_metrics": fu.visual_json if interview.camera_opt_in else None,
+                })
+
+            per_question_results.append({
+                "question_id": q.id,
+                "question_text": q.question_text,
+                "order_index": q.order_index,
+                "type": q.type,
+                "answer": main_answer.transcript if main_answer else None,
+                "content_score": c_score,
+                "content_reasoning": c_reasoning,
+                "comm_score": comm_score,
+                "comm_notes": comm_notes,
+                "speech_metrics": speech_json,
+                "visual_metrics": visual_json,
+                "follow_ups": follow_up_list,
+            })
+
+        report_data = await asyncio.to_thread(generate_report, per_question_results)
+
+        avg_speech = (
+            round(sum(all_speech_scores) / len(all_speech_scores), 1)
+            if all_speech_scores else None
+        )
+        avg_visual = (
+            round(sum(all_visual_scores) / len(all_visual_scores), 1)
+            if (all_visual_scores and interview.camera_opt_in) else None
+        )
+
+        if not existing_report:
+            existing_report = InterviewReport(
+                session_id=interview.session_id,
+                interview_id=interview.id,
+                mode="ai",
+            )
+            db.add(existing_report)
+
+        existing_report.interview_id = interview.id
+        existing_report.mode = "ai"
+        existing_report.status = "finished"
+        existing_report.overall_score = report_data.get("overall_score")
+        existing_report.strengths = report_data.get("strengths", [])
+        existing_report.weaknesses = report_data.get("weaknesses", [])
+        existing_report.advice = report_data.get("advice", "")
+        existing_report.speech_score = avg_speech
+        existing_report.visual_score = avg_visual
+        existing_report.per_question = per_question_results
+        existing_report.completed_at = datetime.utcnow()
+
+        # Compatibility fields for legacy dashboard
+        score = existing_report.overall_score
+        existing_report.total_score = None if score is None else round(score * 10.0, 1)
+        existing_report.feedback = existing_report.advice
+        existing_report.suggestions = existing_report.strengths + existing_report.weaknesses
+
         db.commit()
+        db.refresh(existing_report)
+
         return InterviewFinishResponse(
             interview_id=interview.id,
             session_id=interview.session_id,
             status="finished",
             report_id=existing_report.id,
             overall_score=existing_report.overall_score,
-            message="Interview already finished. Retrieved existing report.",
+            message="Interview finished and final report generated successfully.",
         )
-
-    interview.status = "finished"
-    interview.ended_at = datetime.utcnow()
-
-    questions = (
-        db.query(InterviewQuestion)
-        .filter(InterviewQuestion.interview_id == interview_id)
-        .order_by(InterviewQuestion.order_index.asc())
-        .all()
-    )
-
-    answers = (
-        db.query(InterviewAnswer)
-        .filter(InterviewAnswer.interview_id == interview_id)
-        .all()
-    )
-
-    answers_by_question: Dict[int, List[InterviewAnswer]] = {}
-    for ans in answers:
-        answers_by_question.setdefault(ans.question_id, []).append(ans)
-
-    per_question_results = []
-    all_speech_scores = []
-    all_visual_scores = []
-
-    for q in questions:
-        q_answers = answers_by_question.get(q.id, [])
-        main_answer = next((a for a in q_answers if not a.is_follow_up), None)
-        follow_ups = [a for a in q_answers if a.is_follow_up]
-
-        c_score = main_answer.content_score if main_answer else None
-        c_reasoning = main_answer.content_reasoning if main_answer else None
-        comm_score = main_answer.comm_score if main_answer else None
-        comm_notes = main_answer.comm_notes if main_answer else None
-        speech_json = main_answer.speech_json if main_answer else None
-        visual_json = main_answer.visual_json if (main_answer and interview.camera_opt_in) else None
-
-        if speech_json and "score" in speech_json:
-            all_speech_scores.append(speech_json["score"])
-        if visual_json and "score" in visual_json and interview.camera_opt_in:
-            all_visual_scores.append(visual_json["score"])
-
-        follow_up_list = []
-        for fu in follow_ups:
-            if fu.speech_json and "score" in fu.speech_json:
-                all_speech_scores.append(fu.speech_json["score"])
-            if fu.visual_json and "score" in fu.visual_json and interview.camera_opt_in:
-                all_visual_scores.append(fu.visual_json["score"])
-
-            follow_up_list.append({
-                "answer_id": fu.id,
-                "probe_type": fu.probe_type,
-                "transcript": fu.transcript,
-                "content_score": fu.content_score,
-                "content_reasoning": fu.content_reasoning,
-                "comm_score": fu.comm_score,
-                "comm_notes": fu.comm_notes,
-                "speech_metrics": fu.speech_json,
-                "visual_metrics": fu.visual_json if interview.camera_opt_in else None,
-            })
-
-        per_question_results.append({
-            "question_id": q.id,
-            "question_text": q.question_text,
-            "order_index": q.order_index,
-            "type": q.type,
-            "answer": main_answer.transcript if main_answer else None,
-            "content_score": c_score,
-            "content_reasoning": c_reasoning,
-            "comm_score": comm_score,
-            "comm_notes": comm_notes,
-            "speech_metrics": speech_json,
-            "visual_metrics": visual_json,
-            "follow_ups": follow_up_list,
-        })
-
-    report_data = generate_report(per_question_results)
-
-    avg_speech = (
-        round(sum(all_speech_scores) / len(all_speech_scores), 1)
-        if all_speech_scores else None
-    )
-    avg_visual = (
-        round(sum(all_visual_scores) / len(all_visual_scores), 1)
-        if (all_visual_scores and interview.camera_opt_in) else None
-    )
-
-    if not existing_report:
-        existing_report = InterviewReport(
-            session_id=interview.session_id,
-            interview_id=interview.id,
-            mode="ai",
-        )
-        db.add(existing_report)
-
-    existing_report.interview_id = interview.id
-    existing_report.mode = "ai"
-    existing_report.status = "finished"
-    existing_report.overall_score = report_data.get("overall_score", 8.0)
-    existing_report.strengths = report_data.get("strengths", [])
-    existing_report.weaknesses = report_data.get("weaknesses", [])
-    existing_report.advice = report_data.get("advice", "")
-    existing_report.speech_score = avg_speech
-    existing_report.visual_score = avg_visual
-    existing_report.per_question = per_question_results
-    existing_report.completed_at = datetime.utcnow()
-
-    # Compatibility fields for legacy dashboard
-    score = existing_report.overall_score
-    existing_report.total_score = 80.0 if score is None else round(score * 10.0, 1)
-    existing_report.feedback = existing_report.advice
-    existing_report.suggestions = existing_report.strengths + existing_report.weaknesses
-
-    db.commit()
-    db.refresh(existing_report)
-
-    return InterviewFinishResponse(
-        interview_id=interview.id,
-        session_id=interview.session_id,
-        status="finished",
-        report_id=existing_report.id,
-        overall_score=existing_report.overall_score,
-        message="Interview finished and final report generated successfully.",
-    )
 
 
 # ============================================================================
@@ -422,11 +514,12 @@ def finish_ai_interview(
 
 @router.get(
     "/report/{session_id}",
-    response_model=InterviewReportResponse,
+    response_model=InterviewAssessmentResponse,
     responses={404: {"model": APIErrorResponse}},
 )
 def get_interview_report(
     session_id: int,
+    interview_id: Optional[int] = None,
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
@@ -442,27 +535,22 @@ def get_interview_report(
             code="SESSION_NOT_FOUND",
         )
 
-    report = (
-        db.query(InterviewReport)
-        .filter(InterviewReport.session_id == session_id)
-        .order_by(InterviewReport.completed_at.desc())
-        .first()
+    active_interview, report = select_attempt(db, session_id, interview_id)
+    started = active_interview.started_at if active_interview else None
+    ended = active_interview.ended_at if active_interview else None
+    header = dict(
+        candidate_name=user.full_name,
+        target_role=session.profile.target_role if session.profile else None,
+        started_at=started,
+        duration_seconds=int((ended - started).total_seconds())
+        if started and ended and ended >= started else None,
     )
-
     if report:
-        if report.overall_score is None and report.total_score is not None:
-            report.overall_score = min(10.0, max(0.0, round(report.total_score / 10.0, 1)))
-        return InterviewReportResponse.model_validate(report)
-
-    active_interview = (
-        db.query(InterviewSession)
-        .filter(InterviewSession.session_id == session_id)
-        .order_by(InterviewSession.started_at.desc())
-        .first()
-    )
+        return InterviewAssessmentResponse(**report_response(report).model_dump(), **header)
 
     if active_interview:
-        return InterviewReportResponse(
+        return InterviewAssessmentResponse(
+            **header,
             id=0,
             session_id=session_id,
             interview_id=active_interview.id,
@@ -529,7 +617,6 @@ async def transcribe_audio(
         )
 
     max_size = 10 * 1024 * 1024
-    temp_path = None
 
     try:
         content = await audio.read(max_size + 1)
@@ -546,13 +633,8 @@ async def transcribe_audio(
                 code="AUDIO_TOO_LARGE",
             )
 
-        with tempfile.NamedTemporaryFile(
-            mode="wb", suffix=".webm", prefix="prep_pilot_", delete=False
-        ) as temp_file:
-            temp_file.write(content)
-            temp_path = temp_file.name
-
-        result = await run_in_threadpool(transcribe_audio_file, temp_path)
+        with _temporary_audio(content) as temp_path:
+            result = await run_in_threadpool(transcribe_audio_file, temp_path)
         return TranscribeResponse(**result)
 
     except STTError as exc:
@@ -577,118 +659,71 @@ async def transcribe_audio(
             code="TRANSCRIPTION_FAILED",
         )
     finally:
-        if temp_path and os.path.exists(temp_path):
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
         await audio.close()
 
 
 @router.post(
     "/ai/{interview_id}/answer",
     response_model=AnswerSubmitResponse,
-    responses={404: {"model": APIErrorResponse}},
+    responses={
+        404: {"model": APIErrorResponse},
+        400: {"model": APIErrorResponse},
+        409: {"model": APIErrorResponse},
+        413: {"model": APIErrorResponse},
+        415: {"model": APIErrorResponse},
+        422: {"model": APIErrorResponse},
+    },
 )
 async def submit_turn_answer(
     interview_id: int,
+    background_tasks: BackgroundTasks,
     question_id: int = Form(...),
     answer_text: Optional[str] = Form(None),
+    is_follow_up: bool = Form(False),
+    probe_type: Optional[str] = Form(None),
     landmarks: Optional[str] = Form(None),
     audio: Optional[UploadFile] = File(None),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     """
-    Processes candidate answer for an owned interview and verified question,
-    persists record, and returns AI dialogue decision.
+    Validate interview ownership and delegate turn processing to the Interview Orchestrator.
     """
     interview = _get_owned_interview(interview_id, user, db)
-    if not interview:
+    if not interview or interview.mode != "ai":
         return api_error(
             status_code=status.HTTP_404_NOT_FOUND,
             message=f"Interview {interview_id} not found.",
             code="INTERVIEW_NOT_FOUND",
         )
 
-    question = (
-        db.query(InterviewQuestion)
-        .filter(
-            InterviewQuestion.id == question_id,
-            InterviewQuestion.interview_id == interview_id,
+    if interview.status == "finished":
+        return _finished_interview_error()
+
+    try:
+        return await process_interview_answer(
+            interview=interview,
+            question_id=question_id,
+            answer_text=answer_text,
+            landmarks=landmarks,
+            audio=audio,
+            db=db,
+            background_tasks=background_tasks,
+            is_follow_up=is_follow_up,
+            probe_type=probe_type,
+            transcribe_fn=transcribe,
+            decide_next_fn=decide_next,
+            evaluate_content_fn=evaluate_content,
+            evaluate_communication_fn=evaluate_communication,
+            evaluate_speech_fn=evaluate_speech,
+            evaluate_visual_fn=evaluate_visual,
         )
-        .first()
-    )
-    if not question:
+    except OrchestratorError as exc:
         return api_error(
-            status_code=status.HTTP_404_NOT_FOUND,
-            message=f"Question {question_id} not found for interview {interview_id}.",
-            code="QUESTION_NOT_FOUND",
+            status_code=exc.status_code,
+            message=exc.message,
+            code=exc.code,
         )
-
-    final_text = answer_text or ""
-    speech_eval = None
-    if audio:
-        temp = tempfile.NamedTemporaryFile(suffix=".webm", delete=False)
-        temp_path = temp.name
-        try:
-            with temp:
-                temp.write(await audio.read())
-            if not final_text:
-                final_text = transcribe(temp_path).get("transcript", "")
-            speech_eval = await run_in_threadpool(evaluate_speech, temp_path, final_text)
-        finally:
-            if os.path.exists(temp_path):
-                try:
-                    os.remove(temp_path)
-                except Exception:
-                    pass
-
-    landmark_dict = None
-    if landmarks and interview.camera_opt_in:
-        try:
-            landmark_dict = json.loads(landmarks)
-            landmark_dict.setdefault("opted_in", True)
-        except Exception:
-            landmark_dict = None
-
-    content_eval = evaluate_content(question.question_text, final_text, question.expected_points or [])
-    comm_eval = evaluate_communication(final_text)
-    visual_eval = evaluate_visual(landmark_dict) if interview.camera_opt_in else None
-
-    answer_record = InterviewAnswer(
-        interview_id=interview_id,
-        question_id=question_id,
-        is_follow_up=False,
-        transcript=final_text,
-        content_score=content_eval.get("score"),
-        content_reasoning=content_eval.get("reasoning"),
-        comm_score=comm_eval.get("score"),
-        comm_notes=comm_eval.get("notes"),
-        speech_json=speech_eval,
-        visual_json=visual_eval,
-    )
-    db.add(answer_record)
-    db.commit()
-    db.refresh(answer_record)
-
-    decision = decide_next(
-        question={"question_text": question.question_text},
-        answer=final_text,
-        history=[],
-        context={},
-        follow_up_depth=0,
-    )
-
-    return AnswerSubmitResponse(
-        transcript=final_text,
-        action=decision["action"],
-        ack=decision["ack"],
-        spoken_text=decision["spoken_text"],
-        question_id=question_id,
-        probe_type=decision.get("probe_type"),
-    )
-
 
 # ============================================================================
 # LEGACY & HUMAN INTERVIEW ROUTES (Preserved for compatibility)
