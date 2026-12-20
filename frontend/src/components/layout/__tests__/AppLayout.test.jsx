@@ -35,6 +35,7 @@ function app(path = '/dashboard', quizPage = <Link to="/aptitude/report">Finish 
           <Route path="/aptitude/quiz" element={quizPage} />
           <Route path="/setup" element={<p>Setup page</p>} />
           <Route path="/interview/human/booking" element={<p>Live Interview page</p>} />
+          <Route path="/interview/human/slots" element={<p>Slots page</p>} />
           <Route path="/aptitude/report" element={<p>Report</p>} />
         </Route>
       </Routes>
@@ -216,4 +217,72 @@ it('shows Live Interview instead of Target Role & JD in sidebar and preserves Pr
 
   fireEvent.click(setupBtn);
   await screen.findByText('Setup page');
+});
+
+it('links to the Interviewer Slots page and marks it active', async () => {
+  render(app('/setup'));
+  await sidebar().findByText('Interviewer Slots');
+  fireEvent.click(button('Interviewer Slots'));
+  await screen.findByText('Slots page');
+  expect(button('Interviewer Slots').getAttribute('aria-current')).toBe('page');
+});
+
+it('marks only Interviewer Slots active on the slots page, and only Live Interview on the booking page', async () => {
+  render(app('/interview/human/slots'));
+  await sidebar().findByText('Interviewer Slots');
+  expect(sidebar().getByRole('button', { name: 'Interviewer Slots' }).getAttribute('aria-current')).toBe('page');
+  expect(sidebar().getByRole('button', { name: 'Live Interview' }).getAttribute('aria-current')).toBeNull();
+
+  fireEvent.click(sidebar().getByRole('button', { name: 'Live Interview' }));
+  await screen.findByText('Live Interview page');
+  expect(sidebar().getByRole('button', { name: 'Live Interview' }).getAttribute('aria-current')).toBe('page');
+  expect(sidebar().getByRole('button', { name: 'Interviewer Slots' }).getAttribute('aria-current')).toBeNull();
+});
+
+it('keeps the Live Interview items as plainly named buttons with decorative icons', async () => {
+  render(app('/dashboard'));
+  await sidebar().findByText('No scores yet');
+  ['Live Interview', 'Interviewer Slots'].forEach((name) => {
+    const item = sidebar().getByRole('button', { name });
+    expect(item.querySelectorAll('[aria-hidden="true"]').length).toBeGreaterThan(0);
+  });
+});
+
+it('shows a polished empty notifications panel with a labelled close button and no badge', async () => {
+  render(app('/dashboard'));
+  await sidebar().findByText('No scores yet');
+  const bell = screen.getByRole('button', { name: 'Notifications' });
+  expect(bell.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(bell);
+
+  const panel = screen.getByRole('region', { name: 'Notifications' });
+  expect(bell.getAttribute('aria-expanded')).toBe('true');
+  expect(within(panel).getByRole('heading', { name: 'Notifications' })).toBeTruthy();
+  expect(within(panel).getByText('No notifications yet')).toBeTruthy();
+  expect(within(panel).getByText("You're all caught up.")).toBeTruthy();
+  expect(within(panel).queryByRole('listitem')).toBeNull();
+
+  fireEvent.click(within(panel).getByRole('button', { name: 'Close Notifications' }));
+  expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+  expect(document.activeElement).toBe(bell);
+});
+
+it('closes the notifications panel with Escape and returns focus to the bell', async () => {
+  render(app('/dashboard'));
+  await sidebar().findByText('No scores yet');
+  const bell = screen.getByRole('button', { name: 'Notifications' });
+  fireEvent.click(bell);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('region', { name: 'Notifications' })).toBeNull();
+  expect(document.activeElement).toBe(bell);
+});
+
+it('leaves the AI Copilot panel with its original layout', async () => {
+  render(app('/dashboard'));
+  await sidebar().findByText('No scores yet');
+  fireEvent.click(screen.getByRole('button', { name: 'AI Copilot' }));
+  const panel = screen.getByRole('region', { name: 'AI Copilot' });
+  expect(within(panel).getByText('Not available yet')).toBeTruthy();
+  expect(within(panel).getByRole('button', { name: 'Close AI Copilot' })).toBeTruthy();
+  expect(panel.className).toMatch(/space-y-3/);
 });

@@ -14,15 +14,56 @@ import {
   Search,
   Sparkles,
   Bell,
+  BellOff,
   Sun,
   Moon,
   Menu,
   X,
   Zap,
   LogOut,
+  CalendarClock,
 } from 'lucide-react';
 
-function HeaderDropdown({ label, icon: Icon, buttonClass, open, toggle, close, children }) {
+const SLOTS_PATH = '/interview/human/slots';
+
+// Sidebar item used for the Live Interview group (violet accent, left active bar, icon tile).
+function LiveNavItem({ label, icon: Icon, active, onClick }) {
+  const { isDark } = useTheme();
+  return (
+    <button
+      onClick={onClick}
+      aria-current={active ? 'page' : undefined}
+      className={`group relative w-full flex items-center gap-3 rounded-xl border px-3 py-2 text-xs font-semibold transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+        active
+          ? isDark
+            ? 'border-violet-500/30 bg-violet-500/15 text-violet-200 shadow-sm'
+            : 'border-violet-200 bg-violet-50 font-bold text-violet-800 shadow-sm'
+          : isDark
+            ? 'border-transparent text-slate-400 hover:border-slate-700/60 hover:bg-slate-800/60 hover:text-slate-100'
+            : 'border-transparent text-slate-600 hover:border-violet-100 hover:bg-violet-50/70 hover:text-violet-800'
+      }`}
+    >
+      {active && (
+        <span aria-hidden="true" className={`absolute left-0 top-2 bottom-2 w-1 rounded-r-full ${isDark ? 'bg-violet-400' : 'bg-violet-600'}`} />
+      )}
+      <span
+        aria-hidden="true"
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors ${
+          active
+            ? 'bg-violet-600 text-white shadow-sm shadow-violet-500/30'
+            : isDark
+              ? 'bg-slate-800 text-violet-300 group-hover:bg-violet-500/20'
+              : 'bg-violet-100 text-violet-600 group-hover:bg-violet-200'
+        }`}
+      >
+        <Icon className="h-3.5 w-3.5" />
+      </span>
+      <span className="truncate">{label}</span>
+    </button>
+  );
+}
+
+function HeaderDropdown({ label, icon: Icon, buttonClass, open, toggle, close, variant, children }) {
   const { isDark } = useTheme();
   const anchor = useRef(null);
   const trigger = useRef(null);
@@ -66,7 +107,30 @@ function HeaderDropdown({ label, icon: Icon, buttonClass, open, toggle, close, c
         <Icon className="w-4 h-4" />
         {Icon === Sparkles && <span className="hidden md:inline">{label}</span>}
       </button>
-      {open && (
+      {open && variant === 'notifications' && (
+        <section ref={panel} aria-label={label}
+          className={`absolute top-full right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1rem)] overflow-hidden rounded-2xl border shadow-xl text-xs ${
+            isDark ? 'bg-[#111625] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
+          }`}>
+          <div className={`flex items-center justify-between gap-3 border-b px-4 py-3 ${isDark ? 'border-slate-800' : 'border-slate-100'}`}>
+            <div className="flex items-center gap-2.5">
+              <span aria-hidden="true" className={`flex h-8 w-8 items-center justify-center rounded-lg ${isDark ? 'bg-violet-500/15 text-violet-300' : 'bg-violet-100 text-violet-600'}`}>
+                <Icon className="h-4 w-4" />
+              </span>
+              <h2 className="text-sm font-bold">{label}</h2>
+            </div>
+            <button
+              aria-label={`Close ${label}`}
+              onClick={() => { close(); trigger.current.focus(); }}
+              className={`rounded-lg p-1.5 transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${isDark ? 'text-slate-400 hover:bg-slate-800 hover:text-slate-100' : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'}`}
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="px-4 py-3">{children}</div>
+        </section>
+      )}
+      {open && variant !== 'notifications' && (
         <section ref={panel} aria-label={label}
           className={`absolute top-full right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1rem)] rounded-2xl border p-4 shadow-xl text-xs space-y-3 ${
             isDark ? 'bg-[#111625] border-slate-700 text-slate-200' : 'bg-white border-slate-200 text-slate-800'
@@ -320,31 +384,20 @@ export default function AppLayout() {
               </button>
 
               {/* Live Interview (Module 4: Human Interview) */}
-              <button
+              <LiveNavItem
+                label="Live Interview"
+                icon={Users}
+                active={view === 'human_interview' && location.pathname !== SLOTS_PATH}
                 onClick={() => handleNav('human_interview')}
-                aria-current={view === 'human_interview' ? 'page' : undefined}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                  view === 'human_interview'
-                    ? isDark
-                      ? 'bg-gradient-to-r from-cyan-500/15 to-indigo-500/15 text-cyan-400 border border-cyan-500/30 shadow-sm'
-                      : 'bg-gradient-to-r from-cyan-50 to-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs font-bold'
-                    : isDark
-                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <Users className={`w-4 h-4 ${
-                    view === 'human_interview'
-                      ? isDark ? 'text-cyan-400' : 'text-indigo-600'
-                      : 'text-amber-500'
-                  }`} />
-                  <span>Live Interview</span>
-                </div>
-                {view === 'human_interview' && (
-                  <span className={`w-1.5 h-1.5 rounded-full ${isDark ? 'bg-cyan-400 shadow-sm shadow-cyan-400' : 'bg-indigo-600'}`}></span>
-                )}
-              </button>
+              />
+
+              {/* Interviewer Slots (Module 4, Person 2) */}
+              <LiveNavItem
+                label="Interviewer Slots"
+                icon={CalendarClock}
+                active={location.pathname === SLOTS_PATH}
+                onClick={() => handleNav(SLOTS_PATH)}
+              />
             </nav>
           </div>
 
@@ -449,16 +502,23 @@ export default function AppLayout() {
               <HeaderDropdown
                 label="Notifications"
                 icon={Bell}
+                variant="notifications"
                 open={openPanel === 'notifications'}
                 toggle={() => setOpenPanel(openPanel === 'notifications' ? null : 'notifications')}
                 close={closePanel}
-                buttonClass={`p-2 rounded-xl border transition ${
+                buttonClass={`p-2 rounded-xl border transition focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
                   isDark
-                    ? 'border-slate-800 hover:bg-slate-800 text-slate-400 hover:text-white'
-                    : 'border-slate-200 hover:bg-slate-100 text-slate-600 hover:text-slate-900'
+                    ? 'border-slate-800 hover:bg-violet-500/10 hover:border-violet-500/40 text-slate-400 hover:text-violet-200'
+                    : 'border-slate-200 hover:bg-violet-50 hover:border-violet-200 text-slate-600 hover:text-violet-700'
                 }`}
               >
-                <p>No notifications yet</p>
+                <div className="flex flex-col items-center py-5 text-center">
+                  <span aria-hidden="true" className={`mb-3 flex h-11 w-11 items-center justify-center rounded-2xl ${isDark ? 'bg-slate-800 text-violet-300' : 'bg-violet-50 text-violet-500'}`}>
+                    <BellOff className="h-5 w-5" />
+                  </span>
+                  <p className="text-sm font-semibold">No notifications yet</p>
+                  <p className={`mt-1 text-xs ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>You&apos;re all caught up.</p>
+                </div>
               </HeaderDropdown>
 
               {/* Theme Toggle Button */}
