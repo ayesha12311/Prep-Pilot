@@ -158,7 +158,7 @@ def start_ai_interview(
             code="JOB_DESCRIPTION_REQUIRED",
         )
 
-    existing_active = (
+    active_interviews = (
         db.query(InterviewSession)
         .filter(
             InterviewSession.session_id == session_id,
@@ -166,8 +166,25 @@ def start_ai_interview(
             InterviewSession.status == "in_progress",
         )
         .order_by(InterviewSession.id.desc())
-        .first()
+        .all()
     )
+
+    now_utc = datetime.utcnow()
+    existing_active = None
+    expired_updated = False
+    existing_timing = None
+    for candidate_interview in active_interviews:
+        candidate_timing = compute_interview_timing(candidate_interview, now=now_utc)
+        if candidate_timing["is_expired"]:
+            candidate_interview.status = "finished"
+            candidate_interview.ended_at = candidate_interview.ended_at or now_utc
+            expired_updated = True
+        elif existing_active is None:
+            existing_active = candidate_interview
+            existing_timing = candidate_timing
+
+    if expired_updated:
+        db.commit()
 
     if existing_active:
         existing_q_count = (
@@ -178,7 +195,7 @@ def start_ai_interview(
         if existing_q_count > 0:
             existing_active.camera_opt_in = camera_opt_in
             db.commit()
-            timing = compute_interview_timing(existing_active)
+            timing = existing_timing or compute_interview_timing(existing_active, now=now_utc)
             return InterviewStartResponse(
                 interview_id=existing_active.id,
                 session_id=session_id,
