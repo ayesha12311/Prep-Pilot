@@ -13,6 +13,12 @@ Base.metadata.create_all(bind=engine)
 from app.core.database import ensure_sqlite_columns, SessionLocal
 ensure_sqlite_columns()
 
+try:
+    from app.core.migrate_interview_scores import migrate as migrate_interview_scores
+    migrate_interview_scores(engine)
+except Exception as _e:
+    print(f"[Main] Interview report score migration check: {_e}")
+
 # Ensure default questions are present if database is fresh/empty
 try:
     from app.models.aptitude_question import AptitudeQuestion

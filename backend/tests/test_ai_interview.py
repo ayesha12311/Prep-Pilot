@@ -466,3 +466,27 @@ def test_timing_endpoint_reports_expired_and_finished_states(client, db_session,
     assert finished.json()["status"] == "finished"
     assert finished.json()["remaining_time_seconds"] == 0.0
     assert finished.json()["is_expired"] is True
+
+
+def test_start_closes_expired_in_progress_interview_and_creates_new_one(client, db_session, profile):
+    first = client.post(f"{BASE}/start/1")
+    assert first.status_code == 200
+    old_id = first.json()["interview_id"]
+
+    old_interview = db_session.get(InterviewSession, old_id)
+    old_interview.started_at = datetime.utcnow() - timedelta(minutes=31)
+    db_session.commit()
+
+    second = client.post(f"{BASE}/start/1")
+    assert second.status_code == 200
+    second_body = second.json()
+    assert second_body["interview_id"] != old_id
+    assert second_body["status"] == "in_progress"
+    assert second_body["remaining_time_seconds"] >= 1790
+    assert "Resuming" not in second_body["message"]
+
+    db_session.expire_all()
+    closed = db_session.get(InterviewSession, old_id)
+    assert closed is not None
+    assert closed.status == "finished"
+    assert closed.ended_at is not None

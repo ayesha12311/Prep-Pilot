@@ -1007,9 +1007,16 @@ export default function InterviewRoom({ sessionId, interviewId, camera, initialT
             <div className="flex flex-wrap justify-end gap-3">
               <button type="button" onClick={handleExit} className={secondaryButtonClass}>Back to dashboard</button>
               {state.loadErrorCode === 'INTERVIEW_FINISHED' && !practice && onViewReport ? (
-                <button type="button" onClick={onViewReport} className={primaryButtonClass}>
-                  View Full Report
-                </button>
+                <>
+                  {onRetake && (
+                    <button type="button" onClick={onRetake} className={secondaryButtonClass}>
+                      Start new interview
+                    </button>
+                  )}
+                  <button type="button" onClick={onViewReport} className={primaryButtonClass}>
+                    View Full Report
+                  </button>
+                </>
               ) : (
                 <>
                   {onPractice && (
@@ -1067,6 +1074,11 @@ export default function InterviewRoom({ sessionId, interviewId, camera, initialT
                   <button type="button" onClick={handleExit} className={secondaryButtonClass}>
                     <LogOut className="h-4 w-4" /> Leave without finishing
                   </button>
+                  {onRetake && (
+                    <button type="button" onClick={onRetake} className={secondaryButtonClass}>
+                      Start new interview
+                    </button>
+                  )}
                   <button type="button" onClick={finishInterview} className={primaryButtonClass}>
                     <RefreshCw className="h-4 w-4" /> Retry finishing
                   </button>
