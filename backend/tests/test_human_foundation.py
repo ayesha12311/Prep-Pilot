@@ -225,11 +225,7 @@ def test_interviewer_and_room_stubs_work_without_candidate_jwt(client):
     assert created.status_code == 200 and created.json()["interviewer_id"] == 1
     assert client.delete(f"{BASE}/interviewer/slots/5").status_code == 404
 
-    assert client.get(f"{BASE}/room/5").status_code == 200
-    assert client.post(f"{BASE}/room/5/start").status_code == 200
-    ended = client.post(f"{BASE}/room/5/end")
-    assert ended.status_code == 200 and ended.json()["status"] == "completed"
-    assert ended.json()["feedback_due_at"] is not None
+    # Room participation and lifecycle are covered in test_human_room.py.
 
     assert client.get(f"{BASE}/interviewer/feedback/pending").status_code == 200
     assert client.get(f"{BASE}/interviewer/feedback/5").status_code == 200
