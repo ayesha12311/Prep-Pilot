@@ -1,16 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Calendar, Users } from 'lucide-react';
-import { useTheme } from '../../../context/ThemeContext';
+import { ArrowRightCircle, Calendar, FileText, Star, Target, User, Users } from 'lucide-react';
 import { getHumanInterviewReport } from '../../../services/human/reportApi';
-
-function formatPurpose(purpose) {
-  if (!purpose) return null;
-  const normalized = String(purpose).toLowerCase();
-  if (normalized === 'practice') return 'Practice';
-  if (normalized === 'actual') return 'Actual';
-  return purpose;
-}
+import { Card, StatusBadge, buttonClass } from '../ui/HumanUI';
+import { formatPurpose, localTime } from './reportFormat';
 
 function formatNextRound(value) {
   if (!value) return null;
@@ -21,8 +14,10 @@ function formatNextRound(value) {
   return String(value);
 }
 
+const chip =
+  'inline-flex items-center gap-1.5 rounded-lg bg-violet-50 px-2.5 py-1 text-xs font-medium text-slate-700 dark:bg-slate-800/70 dark:text-slate-200';
+
 export default function HumanInterviewCard({ sessionId }) {
-  const { isDark } = useTheme();
   const navigate = useNavigate();
   const [report, setReport] = useState(null);
 
@@ -42,12 +37,6 @@ export default function HumanInterviewCard({ sessionId }) {
     };
   }, [sessionId]);
 
-  const panel = `rounded-2xl border p-5 shadow-sm space-y-4 ${isDark
-    ? 'bg-[#111625]/90 border-slate-800 text-slate-100'
-    : 'bg-white border-slate-200 text-slate-900'}`;
-  const primary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500';
-  const secondary = 'inline-flex items-center justify-center rounded-xl border border-indigo-400/50 px-4 py-2 text-sm font-semibold hover:bg-indigo-400/10';
-
   const isCompleted = report?.status === 'completed';
   const isPending = report?.status === 'pending' && report?.human_interview_id != null;
   const feedbackJson = report?.human_feedback_json || {};
@@ -57,55 +46,95 @@ export default function HumanInterviewCard({ sessionId }) {
     ? `/interview/human/report/${report.human_interview_id}`
     : '/interview/human/report';
 
+  // Only real report data is shown: nothing is displayed for fields the API did not return.
+  const candidate = report?.candidate_name || null;
+  const when = localTime(report?.started_at ?? report?.scheduled_start ?? report?.completed_at);
+  const hasScore = isCompleted && Number.isFinite(report.overall_score);
+  const hasDetails = Boolean(candidate || when || hasScore || purposeLabel || nextRoundLabel || isPending);
+
   const handleCardClick = (event) => {
     if (event.target.closest('a, button')) return;
     navigate('/interview/human/booking');
   };
 
   return (
-    <section
-      className={`${panel} cursor-pointer transition hover:border-indigo-400/50`}
+    <Card
+      as="section"
       aria-label="Live interview"
       onClick={handleCardClick}
+      className="cursor-pointer space-y-4 transition hover:border-violet-300 hover:shadow-md dark:hover:border-violet-500/40"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="flex items-center gap-2 text-lg font-bold">
-            <Users className="h-5 w-5 text-indigo-500" aria-hidden="true" />
-            Live Interview
-          </h2>
-          <p className="mt-1 text-sm opacity-75">
-            Schedule a live, in-app video interview with a real interviewer for practice or actual placement evaluation. No recording is stored.
-          </p>
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden="true"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-violet-100 text-violet-600 dark:bg-violet-500/15 dark:text-violet-300"
+          >
+            <Users className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Live Interview</h2>
+              {isCompleted && <StatusBadge tone="success">Completed</StatusBadge>}
+              {isPending && (
+                <StatusBadge tone="warning">
+                  Feedback pending{purposeLabel ? ` • ${purposeLabel}` : ''}
+                </StatusBadge>
+              )}
+            </div>
+            <p className="mt-1 max-w-xl text-sm text-slate-600 dark:text-slate-400">
+              Schedule a live, in-app video interview with a real interviewer for practice or actual placement evaluation. No recording is stored.
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {(isCompleted || isPending) && (
-            <Link className={secondary} to={reportLink} state={{ from: '/dashboard' }}>
+            <Link className={buttonClass('secondary')} to={reportLink} state={{ from: '/dashboard' }}>
+              <FileText className="h-4 w-4" aria-hidden="true" />
               View Human Report
             </Link>
           )}
-          <Link className={primary} to="/interview/human/booking">
+          <Link className={buttonClass('primary')} to="/interview/human/booking">
             <Calendar className="h-4 w-4" aria-hidden="true" />
             Book Live Interview
           </Link>
         </div>
       </div>
 
-      {isCompleted && (
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          {Number.isFinite(report.overall_score) && (
-            <span className="font-semibold tabular-nums">Latest score: {report.overall_score} / 10</span>
+      {hasDetails && (isCompleted || isPending) && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 pt-4 dark:border-slate-800">
+          {candidate && (
+            <span className={chip}>
+              <User className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+              {candidate}
+            </span>
           )}
-          {purposeLabel && <span className="opacity-80">Purpose: {purposeLabel}</span>}
-          {nextRoundLabel && <span className="opacity-80">Next round: {nextRoundLabel}</span>}
+          {when && (
+            <span className={chip}>
+              <Calendar className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+              {when}
+            </span>
+          )}
+          {hasScore && (
+            <span className={`${chip} font-semibold tabular-nums`}>
+              <Star className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+              Latest score: {report.overall_score} / 10
+            </span>
+          )}
+          {isCompleted && purposeLabel && (
+            <span className={chip}>
+              <Target className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+              Purpose: {purposeLabel}
+            </span>
+          )}
+          {isCompleted && nextRoundLabel && (
+            <span className={chip}>
+              <ArrowRightCircle className="h-3.5 w-3.5 text-violet-500" aria-hidden="true" />
+              Next round: {nextRoundLabel}
+            </span>
+          )}
         </div>
       )}
-
-      {isPending && (
-        <p className="text-sm font-medium text-amber-600 dark:text-amber-300">
-          Feedback pending{purposeLabel ? ` • ${purposeLabel}` : ''}
-        </p>
-      )}
-    </section>
+    </Card>
   );
 }

@@ -279,3 +279,123 @@ describe('HumanInterviewCard', () => {
     );
   });
 });
+
+describe('report presentation (no invented data)', () => {
+  it('renders score cards with progress bars, section headings and detail tiles from real fields', async () => {
+    reportApi.getHumanInterviewReport.mockResolvedValue(completedReport);
+    renderReportPage();
+    await screen.findByText('8.5 / 10');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'Prep-Pilot Human Interview Report' })).toBeTruthy();
+    expect(screen.getByText('Completed')).toBeTruthy();
+    expect(screen.getByRole('progressbar', { name: 'Overall score' }).getAttribute('aria-valuenow')).toBe('8.5');
+    expect(screen.getByRole('progressbar', { name: 'Content rating' }).getAttribute('aria-valuenow')).toBe('8');
+    expect(screen.getByRole('progressbar', { name: 'Communication rating' }).getAttribute('aria-valuenow')).toBe('9');
+    ['Score summary', 'Strengths', 'Areas to improve', 'Advice'].forEach((name) =>
+      expect(screen.getByRole('heading', { name })).toBeTruthy(),
+    );
+    expect(screen.getByText('Jane Doe')).toBeTruthy();
+    expect(screen.getByText('Evaluated by your human interviewer on Prep-Pilot.')).toBeTruthy();
+  });
+
+  it('omits ratings, sections and tiles the report does not contain', async () => {
+    reportApi.getHumanInterviewReport.mockResolvedValue({
+      id: 4,
+      status: 'completed',
+      human_interview_id: 7,
+      overall_score: null,
+      strengths: [],
+      weaknesses: ['  '],
+      advice: '',
+    });
+    renderReportPage();
+    await screen.findByText('Not scored');
+
+    expect(screen.queryByText('Content rating')).toBeNull();
+    expect(screen.queryByText('Communication rating')).toBeNull();
+    expect(screen.queryByText('Next-round recommendation')).toBeNull();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    ['Strengths', 'Areas to improve', 'Advice'].forEach((name) =>
+      expect(screen.queryByRole('heading', { name })).toBeNull(),
+    );
+    expect(screen.queryByText('Candidate')).toBeNull();
+    expect(screen.queryByText('Target role')).toBeNull();
+  });
+
+  it('shows an awaiting-feedback badge and scheduled details for a pending report', async () => {
+    reportApi.getHumanInterviewReport.mockResolvedValue({
+      ...pendingReport,
+      interview_status: 'in_progress',
+      scheduled_start: '2026-12-20T10:00:00',
+    });
+    renderReportPage('/interview/human/report/7', 100000);
+    await screen.findByText('Report pending');
+    expect(screen.getByText('Awaiting feedback')).toBeTruthy();
+    expect(screen.getByText('in progress')).toBeTruthy();
+    expect(screen.getByText('Scheduled start')).toBeTruthy();
+    expect(screen.queryByText('Completed at')).toBeNull();
+  });
+
+  it('retries from the styled error panel', async () => {
+    reportApi.getHumanInterviewReport.mockRejectedValueOnce(new Error('Network down'));
+    renderReportPage('/interview/human/report/7', 100000);
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toMatch(/Network down/);
+    expect(screen.queryByText('Completed')).toBeNull();
+  });
+});
+
+describe('HumanInterviewCard presentation', () => {
+  const renderCard = () =>
+    render(
+      <MemoryRouter>
+        <HumanInterviewCard sessionId={77} />
+      </MemoryRouter>,
+    );
+
+  it('shows only the heading and booking action when there is no report', async () => {
+    reportApi.getHumanInterviewReport.mockResolvedValue({
+      ...pendingReport,
+      human_interview_id: null,
+      purpose: null,
+    });
+    renderCard();
+    await waitFor(() => expect(reportApi.getHumanInterviewReport).toHaveBeenCalled());
+    expect(screen.getByRole('heading', { name: 'Live Interview' })).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /View Human Report/i })).toBeNull();
+    expect(screen.queryByText(/Latest score/)).toBeNull();
+    expect(screen.queryByText('Completed')).toBeNull();
+    expect(screen.queryByText(/Feedback pending/)).toBeNull();
+  });
+
+  it('shows status badge, candidate, date and summary chips from the report', async () => {
+    reportApi.getHumanInterviewReport.mockResolvedValue(completedReport);
+    renderCard();
+    await screen.findByText('Latest score: 8.5 / 10');
+    expect(screen.getByText('Completed')).toBeTruthy();
+    expect(screen.getByText('Jane Doe')).toBeTruthy();
+    expect(screen.getByText(/20 Dec 2026/)).toBeTruthy();
+    expect(screen.getByText('Purpose: Actual')).toBeTruthy();
+    expect(screen.getByText('Next round: Yes')).toBeTruthy();
+  });
+
+  it('leaves out chips for fields the report lacks', async () => {
+    reportApi.getHumanInterviewReport.mockResolvedValue({
+      status: 'completed',
+      human_interview_id: 7,
+      overall_score: 6,
+    });
+    renderCard();
+    await screen.findByText('Latest score: 6 / 10');
+    expect(screen.queryByText(/Purpose:/)).toBeNull();
+    expect(screen.queryByText(/Next round:/)).toBeNull();
+    expect(screen.queryByText('Jane Doe')).toBeNull();
+  });
+
+  it('shows the pending badge with purpose and no score', async () => {
+    reportApi.getHumanInterviewReport.mockResolvedValue(pendingReport);
+    renderCard();
+    await screen.findByText('Feedback pending • Practice');
+    expect(screen.queryByText(/Latest score/)).toBeNull();
+  });
+});
