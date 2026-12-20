@@ -4,6 +4,7 @@ export const VIEW_PATHS = {
   setup: '/setup',
   resume: '/resume',
   interview: '/interview',
+  human_interview: '/interview/human/booking',
   voice_test: '/voice-test',
   aptitude: '/aptitude',
   aptitude_bank: '/aptitude',
@@ -21,6 +22,7 @@ export const pathToView = (pathname) => {
   if (pathname === '/aptitude/report') return 'aptitude_report';
   if (pathname === '/aptitude/quiz' || pathname === '/aptitude-quiz') return 'aptitude_quiz';
   if (pathname === '/aptitude' || pathname === '/aptitude-bank') return 'aptitude';
+  if (pathname.startsWith('/interview/human')) return 'human_interview';
   if (pathname.startsWith('/interview')) return 'interview';
   return Object.keys(VIEW_PATHS).find((view) => VIEW_PATHS[view] === pathname) || 'dashboard';
 };

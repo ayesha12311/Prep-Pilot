@@ -79,6 +79,7 @@ def ensure_sqlite_columns():
                 ("per_question", "JSON"),
                 ("status", "VARCHAR DEFAULT 'completed'"),
                 ("created_at", "DATETIME"),
+                ("human_feedback_json", "JSON"),
             ]
             for col, col_type in needed_interview:
                 if col not in existing_interview:

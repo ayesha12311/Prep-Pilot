@@ -34,6 +34,7 @@ function app(path = '/dashboard', quizPage = <Link to="/aptitude/report">Finish 
           <Route path="/resume" element={<ResumeStudioPage sessionId={42} />} />
           <Route path="/aptitude/quiz" element={quizPage} />
           <Route path="/setup" element={<p>Setup page</p>} />
+          <Route path="/interview/human/booking" element={<p>Live Interview page</p>} />
           <Route path="/aptitude/report" element={<p>Report</p>} />
         </Route>
       </Routes>
@@ -197,4 +198,22 @@ it('refreshes after a successful resume analysis without navigation', async () =
   fireEvent.click(await screen.findByText('Run Full ATS Analysis'));
   await sidebar().findByText('68%');
   expect(api.getDashboard).toHaveBeenCalledTimes(2);
+});
+
+it('shows Live Interview instead of Target Role & JD in sidebar and preserves Profile Setup', async () => {
+  render(app('/dashboard'));
+  await sidebar().findByText('No scores yet');
+
+  expect(sidebar().queryByRole('button', { name: /Target Role & JD/i })).toBeNull();
+  const liveBtn = sidebar().getByRole('button', { name: 'Live Interview' });
+  const mockBtn = sidebar().getByRole('button', { name: 'Mock Interview' });
+  const setupBtn = sidebar().getByRole('button', { name: /Profile Setup/i });
+
+  fireEvent.click(liveBtn);
+  await screen.findByText('Live Interview page');
+  expect(liveBtn.getAttribute('aria-current')).toBe('page');
+  expect(mockBtn.getAttribute('aria-current')).toBeNull();
+
+  fireEvent.click(setupBtn);
+  await screen.findByText('Setup page');
 });
