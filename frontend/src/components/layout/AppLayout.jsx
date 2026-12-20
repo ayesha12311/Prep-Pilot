@@ -20,7 +20,10 @@ import {
   X,
   Zap,
   LogOut,
+  CalendarClock,
 } from 'lucide-react';
+
+const SLOTS_PATH = '/interview/human/slots';
 
 function HeaderDropdown({ label, icon: Icon, buttonClass, open, toggle, close, children }) {
   const { isDark } = useTheme();
@@ -344,6 +347,30 @@ export default function AppLayout() {
                 {view === 'human_interview' && (
                   <span className={`w-1.5 h-1.5 rounded-full ${isDark ? 'bg-cyan-400 shadow-sm shadow-cyan-400' : 'bg-indigo-600'}`}></span>
                 )}
+              </button>
+
+              {/* Interviewer Slots (Module 4, Person 2) */}
+              <button
+                onClick={() => handleNav(SLOTS_PATH)}
+                aria-current={location.pathname === SLOTS_PATH ? 'page' : undefined}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
+                  location.pathname === SLOTS_PATH
+                    ? isDark
+                      ? 'bg-gradient-to-r from-cyan-500/15 to-indigo-500/15 text-cyan-400 border border-cyan-500/30 shadow-sm'
+                      : 'bg-gradient-to-r from-cyan-50 to-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs font-bold'
+                    : isDark
+                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <CalendarClock className={`w-4 h-4 ${
+                    location.pathname === SLOTS_PATH
+                      ? isDark ? 'text-cyan-400' : 'text-indigo-600'
+                      : 'text-emerald-500'
+                  }`} />
+                  <span>Interviewer Slots</span>
+                </div>
               </button>
             </nav>
           </div>

@@ -223,7 +223,7 @@ def test_interviewer_and_room_stubs_work_without_candidate_jwt(client):
     assert client.get(f"{BASE}/interviewer/slots").status_code == 200
     created = client.post(f"{BASE}/interviewer/slots", json={"start_time": future_iso})
     assert created.status_code == 200 and created.json()["interviewer_id"] == 1
-    assert client.delete(f"{BASE}/interviewer/slots/5").status_code == 200
+    assert client.delete(f"{BASE}/interviewer/slots/5").status_code == 404
 
     assert client.get(f"{BASE}/room/5").status_code == 200
     assert client.post(f"{BASE}/room/5/start").status_code == 200

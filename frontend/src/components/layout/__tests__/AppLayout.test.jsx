@@ -35,6 +35,7 @@ function app(path = '/dashboard', quizPage = <Link to="/aptitude/report">Finish 
           <Route path="/aptitude/quiz" element={quizPage} />
           <Route path="/setup" element={<p>Setup page</p>} />
           <Route path="/interview/human/booking" element={<p>Live Interview page</p>} />
+          <Route path="/interview/human/slots" element={<p>Slots page</p>} />
           <Route path="/aptitude/report" element={<p>Report</p>} />
         </Route>
       </Routes>
@@ -216,4 +217,12 @@ it('shows Live Interview instead of Target Role & JD in sidebar and preserves Pr
 
   fireEvent.click(setupBtn);
   await screen.findByText('Setup page');
+});
+
+it('links to the Interviewer Slots page and marks it active', async () => {
+  render(app('/setup'));
+  await sidebar().findByText('Interviewer Slots');
+  fireEvent.click(button('Interviewer Slots'));
+  await screen.findByText('Slots page');
+  expect(button('Interviewer Slots').getAttribute('aria-current')).toBe('page');
 });

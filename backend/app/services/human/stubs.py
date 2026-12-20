@@ -11,24 +11,31 @@ logger = logging.getLogger(__name__)
 
 
 # ============================================================================
-# Person 2 stubs (Notifications)
+# Person 2 notifications (real implementations live in notifications.py;
+# signatures and import path are unchanged for Person 3/4)
 # ============================================================================
 
 def send_booking_confirmation(human_interview_id: int) -> None:
-    """Stub: notify both candidate and interviewer after booking."""
-    logger.info("[m4-stub] send_booking_confirmation(human_interview_id=%s)", human_interview_id)
+    """Notify candidate and interviewer after booking (implemented by Person 2)."""
+    from app.services.human.notifications import notify_booking_confirmation
+
+    notify_booking_confirmation(human_interview_id)
     return None
 
 
 def send_cancellation_notice(human_interview_id: int) -> None:
-    """Stub: notify participants when a booking is cancelled."""
-    logger.info("[m4-stub] send_cancellation_notice(human_interview_id=%s)", human_interview_id)
+    """Notify participants when a booking is cancelled (implemented by Person 2)."""
+    from app.services.human.notifications import notify_cancellation
+
+    notify_cancellation(human_interview_id)
     return None
 
 
 def send_feedback_reminder(human_interview_id: int) -> None:
-    """Stub: send a single 48-hour feedback reminder to the interviewer."""
-    logger.info("[m4-stub] send_feedback_reminder(human_interview_id=%s)", human_interview_id)
+    """Send a single feedback reminder to the interviewer (implemented by Person 2)."""
+    from app.services.human.notifications import notify_feedback_reminder
+
+    notify_feedback_reminder(human_interview_id)
     return None
 
 
