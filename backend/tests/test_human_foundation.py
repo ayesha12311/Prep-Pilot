@@ -228,18 +228,5 @@ def test_interviewer_and_room_stubs_work_without_candidate_jwt(client):
     # Room participation and lifecycle are covered in test_human_room.py.
 
     assert client.get(f"{BASE}/interviewer/feedback/pending").status_code == 200
-    assert client.get(f"{BASE}/interviewer/feedback/5").status_code == 200
-    assert client.put(f"{BASE}/interviewer/feedback/5", json={"overall_rating": 7}).status_code == 200
-    submitted = client.post(
-        f"{BASE}/interviewer/feedback/5/submit",
-        json={
-            "overall_rating": 8,
-            "content_rating": 8,
-            "communication_rating": 9,
-            "strengths": "Clear answers",
-            "areas_to_improve": "Edge cases",
-            "advice": "Review indexing",
-            "next_round": "yes",
-        },
-    )
-    assert submitted.status_code == 200 and submitted.json()["status"] == "submitted"
+    assert client.get(f"{BASE}/interviewer/feedback/5").status_code == 404
+    # Feedback draft/submit lifecycle is covered in test_human_feedback.py.
