@@ -10,7 +10,7 @@ import {
   FileText,
   BrainCircuit,
   Mic,
-  Briefcase,
+  Users,
   Search,
   Sparkles,
   Bell,
@@ -319,19 +319,31 @@ export default function AppLayout() {
                 </div>
               </button>
 
-              {/* Career Roadmap */}
+              {/* Live Interview (Module 4: Human Interview) */}
               <button
-                onClick={() => handleNav('setup')}
+                onClick={() => handleNav('human_interview')}
+                aria-current={view === 'human_interview' ? 'page' : undefined}
                 className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-all duration-150 ${
-                  isDark
-                    ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                  view === 'human_interview'
+                    ? isDark
+                      ? 'bg-gradient-to-r from-cyan-500/15 to-indigo-500/15 text-cyan-400 border border-cyan-500/30 shadow-sm'
+                      : 'bg-gradient-to-r from-cyan-50 to-indigo-50 text-indigo-700 border border-indigo-200 shadow-xs font-bold'
+                    : isDark
+                      ? 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'
+                      : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <Briefcase className="w-4 h-4 text-amber-500" />
-                  <span>Target Role & JD</span>
+                  <Users className={`w-4 h-4 ${
+                    view === 'human_interview'
+                      ? isDark ? 'text-cyan-400' : 'text-indigo-600'
+                      : 'text-amber-500'
+                  }`} />
+                  <span>Live Interview</span>
                 </div>
+                {view === 'human_interview' && (
+                  <span className={`w-1.5 h-1.5 rounded-full ${isDark ? 'bg-cyan-400 shadow-sm shadow-cyan-400' : 'bg-indigo-600'}`}></span>
+                )}
               </button>
             </nav>
           </div>

@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import { useDashboard, useResult } from '../../hooks/useDashboard';
 import { Link, useOutletContext } from 'react-router-dom';
 import { Award, BrainCircuit, FileText, Mic } from 'lucide-react';
@@ -6,6 +6,7 @@ import { api } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import InterviewOverview from './InterviewOverview';
+import HumanInterviewCard from '../human/report/HumanInterviewCard';
 
 const button = 'inline-flex items-center justify-center rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-500';
 const secondary = 'inline-flex items-center justify-center rounded-xl border border-indigo-400/50 px-4 py-2 text-sm font-semibold hover:bg-indigo-400/10';
@@ -168,6 +169,7 @@ export default function UnifiedDashboard({
       </section>
 
       <InterviewOverview sessionId={sessionId} />
+      <HumanInterviewCard sessionId={sessionId} />
     </div>
   );
 }

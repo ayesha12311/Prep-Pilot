@@ -29,5 +29,8 @@ class InterviewReport(Base):
     status = Column(String, nullable=True, default="completed")
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    # Module 4 (Human Interview) shared column
+    human_feedback_json = Column(JSON, nullable=True)
+
     session = relationship("Session", back_populates="interview_reports")
     interview_session = relationship("InterviewSession", back_populates="report")

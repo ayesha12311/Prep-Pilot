@@ -22,6 +22,11 @@ import AptitudeReport from './components/aptitude/AptitudeReport';
 import VoiceTestPage from './pages/interview/VoiceTestPage';
 import InterviewReport from './components/interview/InterviewReport';
 import InterviewRoom from './components/interview/InterviewRoom';
+import HumanReportPage from './components/human/report/HumanReportPage';
+import InterviewerSlotsPage from './components/human/slots/InterviewerSlotsPage';
+import HumanBookingPage from './components/human/booking/HumanBookingPage';
+import HumanInterviewRoom from './components/human/room/HumanInterviewRoom';
+import InterviewerFeedbackPage from './components/human/feedback/InterviewerFeedbackPage';
 
 function DashboardPage() {
   const { handleNav } = useOutletContext();
@@ -225,6 +230,7 @@ export default function App() {
             {/* Full-screen interview workspace */}
             <Route path="/interview/room/:interviewId" element={<ProtectedRoute><InterviewRoomPage /></ProtectedRoute>} />
             <Route path="/interview/practice" element={<ProtectedRoute><InterviewRoomPage practice /></ProtectedRoute>} />
+            <Route path="/interview/human/room/:humanInterviewId" element={<ProtectedRoute><HumanInterviewRoom /></ProtectedRoute>} />
 
             {/* Protected application views wrapped in AppLayout */}
             <Route
@@ -243,6 +249,12 @@ export default function App() {
               <Route path="/voice-test" element={<VoiceTestPage />} />
               <Route path="/interview" element={<InterviewSetupPage />} />
               <Route path="/interview/report/:interviewId?" element={<InterviewReport />} />
+
+              {/* Module 4: Human Interview (pre-registered routes) */}
+              <Route path="/interview/human/slots" element={<InterviewerSlotsPage />} />
+              <Route path="/interview/human/booking" element={<HumanBookingPage />} />
+              <Route path="/interview/human/feedback/:humanInterviewId?" element={<InterviewerFeedbackPage />} />
+              <Route path="/interview/human/report/:humanInterviewId?" element={<HumanReportPage />} />
 
               {/* Backward compatibility redirects */}
               <Route path="/aptitude-bank" element={<Navigate to="/aptitude" replace />} />
