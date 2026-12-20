@@ -262,3 +262,42 @@ it('sends a recording in progress when time runs out', async () => {
   expect(api.submitInterviewAnswer).toHaveBeenCalledWith(5, expect.objectContaining({ answerText: 'spoken answer' }));
   expect(track.stop).toHaveBeenCalled();
 });
+
+it('ignores a stale expired client timer when server timing is unavailable', async () => {
+  sessionStorage.setItem('prep_pilot_interview_room_5_timer', JSON.stringify({ deadline: now - 60_000 }));
+  api.getAIInterviewTiming.mockRejectedValueOnce(new Error('Timing unavailable'));
+  render(<InterviewRoom sessionId={42} interviewId={5} camera={false} />);
+  await screen.findByText('First question?');
+  expect(api.finishAIInterview).not.toHaveBeenCalled();
+  expect(clock()).toBe('30:00');
+});
+
+it('shows retry error state on question load failure without calling finish', async () => {
+  api.getAIInterviewQuestions.mockRejectedValueOnce(new Error('Server unavailable'));
+  render(<InterviewRoom sessionId={42} interviewId={5} camera={false} />);
+  expect((await screen.findByRole('alert')).textContent).toContain('Server unavailable');
+  expect(button(/Retry/i)).toBeTruthy();
+  expect(api.finishAIInterview).not.toHaveBeenCalled();
+});
+
+it('offers Start new interview on INTERVIEW_FINISHED load error and finish failure', async () => {
+  const finishedErr = Object.assign(new Error('This interview has already finished.'), {
+    status: 409,
+    code: 'INTERVIEW_FINISHED',
+  });
+  api.getAIInterviewQuestions.mockRejectedValueOnce(finishedErr);
+  const onRetakeLoad = vi.fn();
+  render(<InterviewRoom sessionId={42} interviewId={5} camera={false} onViewReport={vi.fn()} onRetake={onRetakeLoad} />);
+  await screen.findByText('This interview has already finished.');
+  fireEvent.click(button('Start new interview'));
+  expect(onRetakeLoad).toHaveBeenCalledTimes(1);
+
+  cleanup();
+  serverStartedAt = now - 31 * 60 * 1000;
+  api.finishAIInterview.mockRejectedValueOnce(new Error('Database error'));
+  const onRetakeFinish = vi.fn();
+  render(<InterviewRoom sessionId={42} interviewId={5} camera={false} onRetake={onRetakeFinish} />);
+  expect((await screen.findByRole('alert')).textContent).toContain('Database error');
+  fireEvent.click(button('Start new interview'));
+  expect(onRetakeFinish).toHaveBeenCalledTimes(1);
+});

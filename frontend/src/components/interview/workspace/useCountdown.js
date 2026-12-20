@@ -19,7 +19,11 @@ function write(key, value) {
 }
 
 const savedMs = (saved, durationSeconds = INTERVIEW_DURATION_SECONDS, allowPause = true) => {
-  if (Number.isFinite(saved?.deadline)) return Math.max(0, saved.deadline - Date.now());
+  if (Number.isFinite(saved?.deadline)) {
+    const left = saved.deadline - Date.now();
+    if (left > 0) return left;
+    return allowPause ? 0 : durationSeconds * 1000;
+  }
   if (allowPause && Number.isFinite(saved?.remainingMs)) return saved.remainingMs;
   return durationSeconds * 1000;
 };

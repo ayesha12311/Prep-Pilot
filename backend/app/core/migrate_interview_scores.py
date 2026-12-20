@@ -36,7 +36,7 @@ def migrate(database=engine):
             conn.exec_driver_sql("ALTER TABLE interview_reports_new RENAME TO interview_reports")
             for sql in objects:
                 conn.exec_driver_sql(sql)
-            if conn.exec_driver_sql("PRAGMA foreign_key_check").first():
+            if conn.exec_driver_sql("PRAGMA foreign_key_check(interview_reports)").first():
                 raise RuntimeError("Foreign key check failed. Rolling back.")
         else:
             raise RuntimeError("Only SQLite and PostgreSQL are supported.")
